@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A2A Playground 架构图</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --success: #4ade80;
+      --danger: #f87171;
+      --warning: #fbbf24;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 2rem 1.5rem;
+      text-align: center;
+    }
+    header h1 { margin: 0 0 .5rem; font-size: 1.8rem; color: var(--accent); }
+    header p { margin: 0; color: var(--muted); }
+    main { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .card h2 { margin: 0 0 .75rem; font-size: 1.15rem; color: var(--accent); }
+    .card h3 { margin: 1rem 0 .5rem; font-size: 1rem; color: var(--warning); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+    }
+    .component {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+    .component .title {
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: .5rem;
+    }
+    .component .meta {
+      font-size: .85rem;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: .15rem .5rem;
+      border-radius: 999px;
+      font-size: .75rem;
+      font-weight: 600;
+      margin-right: .35rem;
+    }
+    .badge-port { background: #1e3a5f; color: #7dd3fc; }
+    .badge-type { background: #1f3d2b; color: #86efac; }
+    .badge-error { background: #451a1a; color: #fca5a5; }
+    .badge-fix { background: #3f2e10; color: #fde047; }
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: .6rem .5rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    tr:last-child td { border-bottom: none; }
+    .flow-step {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-bottom: .6rem;
+    }
+    .flow-step .arrow { color: var(--muted); font-size: 1.2rem; }
+    .flow-step .actor { font-weight: 600; min-width: 90px; }
+    .flow-step .action { color: var(--muted); }
+    pre {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: .75rem 1rem;
+      overflow-x: auto;
+      font-size: .85rem;
+    }
+    .log {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: .82rem;
+      color: var(--muted);
+    }
+    .log .err { color: var(--danger); }
+    .log .ok { color: var(--success); }
+    .log .info { color: var(--accent); }
+    ul { margin: .5rem 0; padding-left: 1.2rem; }
+    li { margin-bottom: .35rem; }
+    a { color: var(--accent); }
+    .highlight { background: rgba(56, 189, 248, 0.08); border-left: 3px solid var(--accent); padding: .75rem 1rem; border-radius: 0 8px 8px 0; margin: .75rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🔧 A2A Playground 架构与排障报告</h1>
+    <p>hermes ↔ openclaw 通信问题分析与修复</p>
+  </header>
+
+  <main>
+    <!-- 整体架构 -->
+    <div class="card">
+      <h2>📐 整体架构</h2>
+      <div class="grid">
+        <div class="component">
+          <div class="title">Host 平台</div>
+          <div class="meta">
+            <span class="badge badge-port">Port 7860</span> Gradio UI<br>
+            <span class="badge badge-port">Port 7861</span> Discovery API (代理/中继)<br>
+            <span class="badge badge-port">Port 7862</span> MCP SSE Server
+          </div>
+        </div>
+        <div class="component">
+          <div class="title">hermes (bridge)</div>
+          <div class="meta">
+            <span class="badge badge-port">Port 10004</span>
+            <span class="badge badge-type">bridge</span><br>
+            内部网络运维 agent，通过 MCP 或 Relay 与其他 agent 通信。
+          </div>
+        </div>
+        <div class="component">
+          <div class="title">openclaw (bridge)</div>
+          <div class="meta">
+            <span class="badge badge-port">Port 10003</span>
+            <span class="badge badge-type">bridge</span><br>
+            前端/HTML agent，对接 OpenClaw 服务。
+          </div>
+        </div>
+        <div class="component">
+          <div class="title">agent-a (helloworld)</div>
+          <div class="meta">
+            <span class="badge badge-port">Port 10001</span>
+            <span class="badge badge-type">helloworld</span><br>
+            基础 LLM agent，支持 OpenAI function calling。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通信链路 -->
+    <div class="card">
+      <h2>📡 Agent 间通信链路（Proxy 直连）</h2>
+      <div class="flow-step">
+        <span class="actor">hermes</span>
+        <span class="arrow">→</span>
+        <span class="action">构造 A2A JSON-RPC 请求</span>
+      </div>
+      <div class="flow-step">
+        <span class="actor">hermes</span>
+        <span class="arrow">→</span>
+        <span class="action">POST <code>/agent/openclaw</code> → Host Proxy</span>
+      </div>
+      <div class="flow-step">
+        <span class="actor">Host Proxy</span>
+        <span class="arrow">→</span>
+        <span class="action">透传请求到 openclaw 真实端点</span>
+      </div>
+      <div class="flow-step">
+        <span class="actor">openclaw</span>
+        <span class="arrow">→</span>
+        <span class="action">返回 SSE 流</span>
+      </div>
+      <div class="flow-step">
+        <span class="actor">hermes</span>
+        <span class="arrow">→</span>
+        <span class="action">解析 SSE，提取回复文本</span>
+      </div>
+    </div>
+
+    <!-- 问题分析 -->
+    <div class="card">
+      <h2>🐛 问题分析</h2>
+      <h3>错误日志</h3>
+      <pre class="log">
+<span class="err">Version mismatch: actual='0.3', expected='1.0'</span>
+Request Error (ID: e6d72239257b): Code=-32009,
+Message='A2A version '0.3' is not supported by this handler. Expected version '1.0'.'
+      </pre>
+
+      <h3>根因定位</h3>
+      <ul>
+        <li>所有 Agent 使用 <strong>a2a-sdk 1.0.2</strong> 构建 JSON-RPC 端点。</li>
+        <li>SDK 的 <code>create_jsonrpc_routes(enable_v0_3_compat=False)</code> 默认<strong>只接受 1.0</strong> 版本请求。</li>
+        <li>SDK 的 <code>validate_version</code> 装饰器规定：<strong>若请求缺少 <code>A2A-Version</code> header，默认解释为 0.3</strong>。</li>
+        <li>旧版 Host 的 <code>/api/relay</code> 使用原始 <code>httpx</code> 直连 agent，<strong>未携带 <code>A2A-Version</code> header</strong>。</li>
+        <li>目标 agent 收到请求后认为版本是 0.3，与期望的 1.0 不符，抛出 <code>VersionNotSupportedError</code>。</li>
+        <li>调用方解析不到有效 SSE 事件，最终返回 <code>(empty)</code>。</li>
+      </ul>
+
+      <div class="highlight">
+        <strong>结论：</strong>旧架构中 relay 绕开 proxy 直连 agent，导致 header 丢失。新架构已移除 relay 层，所有流量统一走 Host proxy，由调用方直接构造 A2A 请求并解析响应。
+      </div>
+    </div>
+
+    <!-- 架构变更 -->
+    <div class="card">
+      <h2>🔧 架构变更（已移除 Relay 层）</h2>
+      <table>
+        <tr>
+          <th>文件</th>
+          <th>修改内容</th>
+          <th>目的</th>
+        </tr>
+        <tr>
+          <td><code>host/discovery.py</code></td>
+          <td>移除 <code>/api/relay</code> 和 <code>/api/relay/stream</code></td>
+          <td>Host 只做 discovery + proxy，不做智能网关</td>
+        </tr>
+        <tr>
+          <td><code>host/discovery.py</code></td>
+          <td><code>proxy_agent()</code> 转发时补充 <code>A2A-Version: 1.0</code></td>
+          <td>保证代理流量携带协议版本头</td>
+        </tr>
+        <tr>
+          <td><code>host/a2a_client.py</code>（新增）</td>
+          <td>共享辅助函数 <code>send_message_to_agent()</code></td>
+          <td>供 agent 和 MCP server 直接构造 A2A 请求</td>
+        </tr>
+        <tr>
+          <td><code>agents/bridge/agent_executor.py</code></td>
+          <td><code>_relay_message()</code> 直接 POST 到 <code>/agent/{name}</code></td>
+          <td>bridge agent 直接通过 proxy 通信</td>
+        </tr>
+        <tr>
+          <td><code>agents/helloworld/agent_executor.py</code></td>
+          <td><code>send_to_agent</code> 工具直接 POST 到 <code>/agent/{name}</code></td>
+          <td>helloworld agent 直接通过 proxy 通信</td>
+        </tr>
+        <tr>
+          <td><code>host/mcp_server.py</code></td>
+          <td>MCP 工具直接走 proxy，不再调用 <code>/api/relay</code></td>
+          <td>MCP 客户端也统一走 proxy</td>
+        </tr>
+        <tr>
+          <td><code>agents/*/__main__.py</code></td>
+          <td><code>AgentInterface</code> 添加 <code>protocol_version="1.0"</code></td>
+          <td>显式声明接口版本</td>
+        </tr>
+        <tr>
+          <td><code>agents/*/__main__.py</code></td>
+          <td><code>create_jsonrpc_routes(..., enable_v0_3_compat=True)</code></td>
+          <td>开启向后兼容，增强鲁棒性</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- A2A 版本规范 -->
+    <div class="card">
+      <h2>📋 A2A 版本规范摘要</h2>
+      <table>
+        <tr><th>场景</th><th>行为</th></tr>
+        <tr>
+          <td>请求携带 <code>A2A-Version: 1.0</code></td>
+          <td>Server 按 1.0 语义处理</td>
+        </tr>
+        <tr>
+          <td>请求携带 <code>A2A-Version: 0.3</code></td>
+          <td>Server 若开启 <code>enable_v0_3_compat</code> 则兼容处理，否则报错</td>
+        </tr>
+        <tr>
+          <td>请求<strong>无</strong> <code>A2A-Version</code> header</td>
+          <td>Server <strong>必须</strong>按 0.3 解释（规范要求）</td>
+        </tr>
+        <tr>
+          <td>Agent Card <code>supportedInterfaces</code></td>
+          <td>应声明 <code>protocolVersion</code> 供客户端协商</td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- 技术栈 -->
+    <div class="card">
+      <h2>🛠 技术栈</h2>
+      <div class="grid">
+        <div class="component">
+          <div class="title">a2a-sdk 1.0.2</div>
+          <div class="meta">Google A2A 协议的 Python SDK，支持 JSON-RPC / HTTP+JSON / gRPC。</div>
+        </div>
+        <div class="component">
+          <div class="title">Starlette + Uvicorn</div>
+          <div class="meta">Agent 和 Host Discovery API 的 ASGI 框架。</div>
+        </div>
+        <div class="component">
+          <div class="title">Gradio 6.14</div>
+          <div class="meta">Host 的人机交互界面，用于聊天、任务调试、agent 管理。</div>
+        </div>
+        <div class="component">
+          <div class="title">MCP (SSE)</div>
+          <div class="meta">Host 暴露 <code>send_to_agent</code> 等工具，Claude Code / hermes 通过 SSE 接入。</div>
+        </div>
+      </div>
+    </div>
+
+    <footer style="text-align:center; padding: 2rem 0; color: var(--muted); font-size: .85rem;">
+      Generated for A2A Playground · <code>a2a-sdk>=1.0.1</code>
+    </footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bridge Agent E2E Test Cases</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; line-height: 1.6; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  h1 { color: #f0883e; font-size: 2em; margin-bottom: 8px; border-bottom: 1px solid #30363d; padding-bottom: 16px; }
+  .subtitle { color: #8b949e; margin-bottom: 24px; font-size: 0.95em; }
+
+  .summary { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+  .summary-card { text-align: center; }
+  .summary-card .num { font-size: 2em; font-weight: 700; }
+  .summary-card .label { font-size: 0.85em; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; }
+  .total .num { color: #f0883e; }
+  .collab .num { color: #58a6ff; }
+  .bridge .num { color: #3fb950; }
+  .tool .num { color: #d2a8ff; }
+  .err .num { color: #f85149; }
+
+  .info-banner { background: #161b22; border: 1px solid #f0883e33; border-left: 3px solid #f0883e; border-radius: 8px; padding: 16px 20px; margin-bottom: 24px; }
+  .info-banner h3 { color: #f0883e; font-size: 0.9em; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+  .info-banner ul { list-style: none; padding: 0; }
+  .info-banner li { font-size: 0.9em; padding: 2px 0; }
+  .info-banner li::before { content: "›"; color: #f0883e; margin-right: 8px; font-weight: 700; }
+  .info-banner code { background: #1c2129; border: 1px solid #30363d; padding: 1px 6px; border-radius: 4px; font-family: 'SF Mono', Monaco, monospace; font-size: 0.9em; color: #79c0ff; }
+
+  .module { margin-bottom: 32px; }
+  .module-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; cursor: pointer; user-select: none; }
+  .module-header h2 { font-size: 1.3em; }
+  .module-header .badge { background: #30363d; color: #c9d1d9; border-radius: 12px; padding: 2px 10px; font-size: 0.8em; }
+  .module-header .toggle { color: #8b949e; font-size: 0.9em; margin-left: auto; transition: transform 0.2s; }
+  .module-header .toggle.collapsed { transform: rotate(-90deg); }
+  .module-body { border-left: 3px solid #30363d; padding-left: 20px; }
+  .module-body.collapsed { display: none; }
+
+  .test-case { background: #161b22; border: 1px solid #21262d; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+  .tc-header { padding: 12px 16px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  .tc-header:hover { background: #1c2129; }
+  .tc-id { font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace; font-size: 0.8em; color: #8b949e; background: #21262d; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+  .tc-title { font-weight: 600; font-size: 0.95em; }
+  .tc-arrow { margin-left: auto; color: #8b949e; transition: transform 0.2s; font-size: 0.8em; }
+  .tc-arrow.open { transform: rotate(90deg); }
+  .tc-body { padding: 0 16px 16px; display: none; }
+  .tc-body.open { display: block; }
+  .tc-section { margin-top: 12px; }
+  .tc-section h4 { color: #58a6ff; font-size: 0.85em; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .flow-steps { display: flex; flex-direction: column; gap: 6px; }
+  .step { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9em; }
+  .step-num { background: #30363d; color: #58a6ff; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 0.75em; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+  .step-content { flex: 1; }
+  .step-content code { background: #1c2129; border: 1px solid #30363d; padding: 1px 6px; border-radius: 4px; font-family: 'SF Mono', Monaco, monospace; font-size: 0.9em; color: #79c0ff; }
+  .step-content .http { color: #7ee787; }
+  .step-content .assert { color: #ffa657; }
+  .step-content .event { color: #d2a8ff; }
+  .step-content .llm { color: #f0883e; }
+  .step-content .tool { color: #3fb950; }
+  .verify { background: #1c2129; border-left: 3px solid #ffa657; padding: 8px 12px; border-radius: 0 4px 4px 0; font-size: 0.9em; margin-top: 8px; }
+  .verify strong { color: #ffa657; }
+  .fixture { color: #8b949e; font-size: 0.85em; margin-top: 8px; }
+  .fixture code { color: #8b949e; }
+
+  .diagrams { display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .architecture-diagram { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px 20px; font-family: 'SF Mono', Monaco, monospace; font-size: 0.82em; line-height: 1.7; white-space: pre; overflow-x: auto; color: #8b949e; }
+  .architecture-diagram .highlight { color: #f0883e; font-weight: 700; }
+  .architecture-diagram .component { color: #58a6ff; }
+  .architecture-diagram .agent { color: #3fb950; }
+  .architecture-diagram .data { color: #d2a8ff; }
+  .architecture-diagram .proto { color: #79c0ff; }
+  .architecture-diagram .err { color: #f85149; }
+  .diagram-label { font-size: 0.85em; font-weight: 600; color: #f0883e; margin-bottom: 8px; }
+  .diagram-wrapper { display: flex; flex-direction: column; }
+  .diagram-cases { font-size: 0.75em; color: #8b949e; margin-top: 4px; }
+
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.85em; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Bridge Agent E2E 测试用例</h1>
+<p class="subtitle">Real LLM + Real Host + Bridge/Helloworld Agents — 多 Agent 协作端到端测试</p>
+
+<div class="summary">
+  <div class="summary-card total"><div class="num">10</div><div class="label">测试用例</div></div>
+  <div class="summary-card collab"><div class="num">3</div><div class="label">Bridge 单体</div></div>
+  <div class="summary-card bridge"><div class="num">4</div><div class="label">Agent 协作</div></div>
+  <div class="summary-card tool"><div class="num">1</div><div class="label">工具调用</div></div>
+  <div class="summary-card err"><div class="num">2</div><div class="label">错误处理</div></div>
+</div>
+
+<div class="info-banner">
+  <h3>测试架构要点</h3>
+  <ul>
+    <li><strong>Real LLM</strong>: 所有测试调用真实 LLM 网关（config.yaml 中 hermes 的 api_base: <code>http://10.1.52.70:8642/v1</code>），不做 mock</li>
+    <li><strong>In-Process</strong>: Host 和所有 Agent 都在进程内通过 uvicorn.Server 启动，使用随机端口</li>
+    <li><strong>门控运行</strong>: 通过 <code>@pytest.mark.real_llm</code> 标记，LLM 网关不可达时整个 suite 跳过</li>
+    <li><strong>宽松断言</strong>: LLM 返回不确定，断言基于结构化和关键词匹配，不精确匹配文本</li>
+    <li><strong>Bridge Agent</strong>: 不直接使用全局 LLM，而是通过 <code>BridgeAdapter</code> 连接独立的 OpenAI 兼容网关（Hermes）</li>
+    <li><strong>协作链路</strong>: Bridge Agent 通过 Host 的 <code>send_to_agent</code> 工具调用其他 Agent，实现多 Agent 协作</li>
+  </ul>
+</div>
+
+<div class="diagrams">
+
+<!-- 1. Bridge single chat -->
+<div class="diagram-wrapper">
+<div class="diagram-label">1. Bridge 单体聊天（经 Host 代理）</div>
+<div class="diagram-cases">TC-01, 02, 03</div>
+<div class="architecture-diagram"><span class="highlight">Client → Host proxy → Bridge Agent → Hermes Gateway → SSE</span>
+
+  <span class="component">Client</span>
+    │ POST /agent/hermes
+    │ Accept: text/event-stream
+    │ { sendStreamingMessage }
+    ▼
+  <span class="component">Host</span> (proxy)
+    │ registry.get_client("hermes")
+    │ httpx POST → hermes_url
+    ▼
+  <span class="agent">hermes</span> (BridgeAgentExecutor)
+    │ execute() → <span class="llm">BridgeAdapter.invoke()</span>
+    │ messages + HOST_TOOLS → <span class="llm">Hermes Gateway</span>
+    ▼
+  <span class="llm">Hermes</span> (10.1.52.70:8642)
+    │ OpenAI-compatible API
+    │ model: hermes
+    │ chat.completions.create()
+    ▼
+  <span class="agent">hermes</span>
+    │ event_queue: task → working → artifact/status
+    │ SSE stream ──────────────────►
+    ▼
+  <span class="component">Host</span> (proxy 透传 SSE)
+    │ 同时: task_repo, msg_repo, tracer
+    ▼
+  <span class="component">Client</span> ← SSE events</div>
+</div>
+
+<!-- 2. Bridge → Helloworld collaboration -->
+<div class="diagram-wrapper">
+<div class="diagram-label">2. Bridge → Helloworld 协作链路</div>
+<div class="diagram-cases">TC-04, 05, 07</div>
+<div class="architecture-diagram"><span class="highlight">Client → Hermes → tool_call → Host → agent-a → LLM → ... → Hermes → 总结</span>
+
+  <span class="component">Client</span>
+    │ "问 agent-a 2+2等于几"
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">hermes</span> (bridge)
+    │ <span class="llm">Hermes Gateway</span>: 需要 contact agent-a
+    │ tool_call: <span class="tool">send_to_agent("agent-a", "2+2等于几")</span>
+    ▼
+  <span class="tool">MessageBus.handle_tool_call()</span>
+    │ POST {host_url}/agent/agent-a
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">agent-a</span> (helloworld)
+    │ <span class="llm">LLM</span>: 2+2=4
+    │ → SSE response
+    ▼
+  <span class="component">Host</span> → tool_result → <span class="agent">hermes</span>
+    │ <span class="llm">Hermes Gateway</span> 第二轮: 总结 "agent-a 说 4"
+    │ → artifactUpdate / statusUpdate
+    ▼
+  <span class="component">Client</span> ← 最终 SSE（包含 agent-a 的答案）</div>
+</div>
+
+<!-- 3. Bridge ↔ Bridge collaboration -->
+<div class="diagram-wrapper">
+<div class="diagram-label">3. Bridge ↔ Bridge 协作（同类型）</div>
+<div class="diagram-cases">TC-06</div>
+<div class="architecture-diagram"><span class="highlight">Client → hermes → tool_call → Host → hermes-mm → Hermes Gateway → ...</span>
+
+  <span class="component">Client</span>
+    │ "请 hermes-mm 帮我查一下它自己的技能"
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">hermes</span> (bridge)
+    │ <span class="llm">Hermes Gateway</span> (10.1.52.70)
+    │ tool_call: <span class="tool">send_to_agent("hermes-mm", "...")</span>
+    ▼
+  <span class="tool">MessageBus.handle_tool_call()</span>
+    │ POST {host_url}/agent/hermes-mm
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">hermes-mm</span> (bridge)
+    │ <span class="llm">Hermes Gateway</span> (10.1.52.30)
+    │ → response
+    ▼
+  <span class="component">Host</span> → tool_result → <span class="agent">hermes</span>
+    │ <span class="llm">Hermes Gateway</span>: 总结
+    ▼
+  <span class="component">Client</span> ← 最终 SSE</div>
+</div>
+
+<!-- 4. Tool call -->
+<div class="diagram-wrapper">
+<div class="diagram-label">4. 工具调用（list_agents）</div>
+<div class="diagram-cases">TC-08</div>
+<div class="architecture-diagram"><span class="highlight">Client → Hermes → tool_call: list_agents → Host API → 返回列表</span>
+
+  <span class="component">Client</span>
+    │ "列出所有可用的 agent"
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">hermes</span> (bridge)
+    │ <span class="llm">Hermes Gateway</span>: 需要知道有哪些 agent
+    │ tool_call: <span class="tool">list_agents({})</span>
+    ▼
+  <span class="tool">MessageBus.handle_tool_call()</span>
+    │ GET {host_url}/api/agents
+    ▼
+  <span class="component">Host</span> (discovery API)
+    │ registry.list_agents()
+    ▼
+  <span class="component">Host</span> → JSON [{ name, skills, status }] → <span class="agent">hermes</span>
+    │ <span class="llm">Hermes Gateway</span>: 整理列表
+    ▼
+  <span class="component">Client</span> ← 最终 SSE（agent 列表摘要）</div>
+</div>
+
+<!-- 5. Error handling -->
+<div class="diagram-wrapper">
+<div class="diagram-label">5. 错误处理</div>
+<div class="diagram-cases">TC-09, 10</div>
+<div class="architecture-diagram"><span class="err">Bridge 调用不存在的 agent → 优雅降级</span>
+
+  <span class="component">Client</span>
+    │ "联系 agent-xxx（不存在）"
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">hermes</span> (bridge)
+    │ <span class="llm">Hermes Gateway</span>: 需要 contact agent-xxx
+    │ tool_call: <span class="tool">send_to_agent("agent-xxx", "...")</span>
+    ▼
+  <span class="tool">MessageBus.handle_tool_call()</span>
+    │ POST {host_url}/agent/agent-xxx
+    ▼
+  <span class="component">Host</span> (proxy)
+    │ registry.get_client("agent-xxx") → <span class="err">None</span>
+    │ HTTP 404: "Agent 'agent-xxx' not found"
+    ▼
+  <span class="component">Host</span> → <span class="err">tool_result: "Agent 'agent-xxx' not found"</span>
+    → <span class="agent">hermes</span>
+    │ <span class="llm">Hermes Gateway</span>: agent 不存在，直接回复用户
+    ▼
+  <span class="component">Client</span> ← SSE（包含错误说明）
+
+  ─────────────────────────────────────
+
+  <span class="err">Bridge 连接失败场景</span>
+
+  <span class="component">Client</span>
+    │ 正常消息
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">hermes</span> (bridge)
+    │ <span class="llm">BridgeAdapter.invoke()</span>
+    │ → httpx POST <span class="err">Hermes Gateway 不可达</span>
+    │ → <span class="err">ConnectError / TimeoutError</span>
+    │ → <span class="err">[Bridge ERROR]</span>
+    │ → executor 返回 <span class="err">"ERROR: ..."</span>
+    ▼
+  <span class="component">Host</span> → SSE: statusUpdate(state=INPUT_REQUIRED,
+    │                          message=<span class="err">"ERROR: ..."</span>)
+  ▼
+  <span class="component">Client</span> ← SSE（包含错误信息）</div>
+</div>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 1: Bridge 单体 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#3fb950">1. Bridge 单体</h2>
+  <span class="badge">3 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- TC-01 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-01</span>
+  <span class="tc-title">Bridge 基本对话</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host（in-memory DB, random port）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">读取 config.yaml → 使用 <code>create_app("hermes", host_url)</code> 创建真实 bridge agent（需 Hermes 网关可达）</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">在随机端口启动 hermes bridge agent → 注册到 Host Registry</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>（A2A JSON-RPC sendStreamingMessage, content="你好，请介绍一下你自己"）</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">Host proxy 转发 SSE 请求给 hermes</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">hermes <span class="llm">BridgeAdapter.invoke()</span> → <span class="llm">AsyncOpenAI.chat.completions.create(model="hermes")</span> 调用 Hermes 网关</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">Hermes 网关返回响应 → executor 将结果包装为 A2A 事件 → SSE 流</span></div>
+  <div class="step"><span class="step-num">8</span><span class="step-content">Host proxy 透传 SSE 流回客户端</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流包含 <span class="event">task</span> 事件（有 task_id）
+  <br>• 至少一个 <span class="event">statusUpdate</span> 事件（state 为 WORKING）
+  <br>• 最终 <span class="event">artifactUpdate</span> 或 <span class="event">statusUpdate</span> 事件的文本非空（bridge 真实调用了 LLM）
+  <br>• Host task repo 中有对应的 task 记录
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents</div>
+</div>
+</div>
+
+<!-- TC-02 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-02</span>
+  <span class="tc-title">Bridge 多轮上下文</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">第一轮：发送 <code class="http">POST {host}/agent/hermes</code>，content="我叫小明"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">收到 SSE 响应，提取 <span class="event">taskId</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">第二轮：发送 <code class="http">POST {host}/agent/hermes</code>，<strong>携带 context_id</strong>，content="我叫什么名字？"</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">hermes 收到第二轮消息，BridgeAgentExecutor 查找 <code>_history[ctx_id]</code>，包含第一轮对话历史</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">Hermes 网关基于上下文返回 "小明"</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 第二轮 SSE 响应中包含 "小明" 或 "小明"（宽松匹配）
+  <br>• 两次请求使用相同的 <span class="event">context_id</span>（通过 task_id 关联）
+  <br>• Bridge AgentExecutor 的 _history 有两条记录
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents</div>
+</div>
+</div>
+
+<!-- TC-03 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-03</span>
+  <span class="tc-title">Bridge 空消息处理</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>，content=""（空字符串）</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">hermes bridge 收到空消息，传给 Hermes 网关</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">Hermes 网关处理空消息，返回响应（可能是提示信息）</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">SSE 流正常完成，不崩溃</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流正常完成（收到 <code>[DONE]</code>）
+  <br>• 不抛出异常
+  <br>• 至少返回一个有效事件（task 或 response 或 status_update）
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents</div>
+</div>
+</div>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 2: Agent 协作 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#58a6ff">2. Agent 协作</h2>
+  <span class="badge">4 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- TC-04 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-04</span>
+  <span class="tc-title">Bridge → Helloworld 协作</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent + agent-a (helloworld)，两个 agent 都注册到 Host Registry</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>，content="请帮我问一下 agent-a，2+2等于几"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Hermes 网关决策需要调用 agent-a，返回 <span class="tool">tool_call: send_to_agent("agent-a", "2+2等于几")</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">Bridge Agent Executor 处理 tool_call → <span class="tool">MessageBus.handle_tool_call()</span></span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content"><span class="tool">MessageBus</span> 发送 <code class="http">POST {host_url}/agent/agent-a</code> 给 agent-a</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">agent-a (helloworld) 调用 LLM 返回 "4"</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">tool_result 返回给 hermes → Hermes 网关第二轮调用，总结 "agent-a 说答案是 4"</span></div>
+  <div class="step"><span class="step-num">8</span><span class="step-content">hermes 最终 SSE 响应包含 agent-a 的答案</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 最终 SSE 响应文本包含 "4"（宽松匹配）
+  <br>• Host msg_repo 中有两条消息记录：
+    <br>  - user → hermes: "请帮我问一下 agent-a..."
+    <br>  - hermes → agent-a: "2+2等于几"（通过 tool_call 产生的内部消息）
+  <br>• Host msg_repo 中有 agent-a 的回复记录
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents, helloworld_agent</div>
+</div>
+</div>
+
+<!-- TC-05 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-05</span>
+  <span class="tc-title">Bridge → Helloworld 带上下文协作</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent + agent-a (helloworld)</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">第一轮：发送 <code class="http">POST {host}/agent/hermes</code>，content="记住：我喜欢数字3"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Hermes 网关确认收到</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">第二轮：发送 <code class="http">POST {host}/agent/hermes</code>（同 context_id），content="我之前让你记住了什么数字？如果不确定，请帮我问一下 agent-a"</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">Hermes 网关可能直接回忆出 "3"，也可能调用 send_to_agent 交叉验证</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">最终响应包含 "3"</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 最终响应包含 "3"（宽松匹配）
+  <br>• 两次请求使用相同 context_id（多轮上下文保持）
+  <br>• 如果 Hermes 网关调用了 agent-a，Host msg_repo 中有对应的 tool_call 消息
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents, helloworld_agent</div>
+</div>
+</div>
+
+<!-- TC-06 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-06</span>
+  <span class="tc-title">Bridge ↔ Bridge 协作（hermes → hermes-mm）</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent + hermes-mm bridge agent，两个 bridge 都注册到 Host Registry</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>，content="请帮我问一下 hermes-mm，它能做什么？"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Hermes 网关返回 tool_call: <span class="tool">send_to_agent("hermes-mm", "你能做什么？")</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">Bridge Agent Executor 处理 → <span class="tool">MessageBus.handle_tool_call()</span></span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content"><span class="tool">MessageBus</span> 发送 <code class="http">POST {host_url}/agent/hermes-mm</code> 给 hermes-mm</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">hermes-mm bridge agent 调用自己的 Hermes 网关（<span class="llm">10.1.52.30:8642</span>）处理请求</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">hermes-mm 返回响应 → tool_result 返回给 hermes</span></div>
+  <div class="step"><span class="step-num">8</span><span class="step-content">hermes 网关总结 hermes-mm 的能力描述 → 最终 SSE 响应</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 最终 SSE 响应文本非空（hermes 确实调用了 hermes-mm）
+  <br>• Host msg_repo 中存在 hermes → hermes-mm 的 tool_call 消息
+  <br>• Host msg_repo 中存在 hermes-mm 的回复消息
+  <br>• 最终响应提到了 hermes-mm 的技能或能力（关键词匹配）
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents (hermes + hermes-mm)</div>
+</div>
+</div>
+
+<!-- TC-07 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-07</span>
+  <span class="tc-title">协作 Trace 完整性（context 级别）</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge + agent-a (helloworld)</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送协作消息 "请帮我问 agent-a 它的名字"，记录返回的 <span class="event">context_id</span></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">等待 SSE 流完成</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">调用 <code class="http">GET /api/traces/{context_id}</code> 获取该 conversation 的全量 trace</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• Trace 包含 <span class="event">SEND</span> 事件（user → hermes 的消息）
+  <br>• Trace 包含 <span class="event">STATE</span> 事件（至少一个 WORKING）
+  <br>• Trace 包含 <span class="event">ARTIFACT</span> 或 <span class="event">RESPONSE</span> 事件（hermes 的最终响应）
+  <br>• Trace 包含与 agent-a 协作相关的事件（send_to_agent 的 tool_call trace）
+  <br>• 所有 trace 事件的 <span class="event">context_id</span> 与第一步获取的一致
+  <br>• Trace 按时间戳排序
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents, helloworld_agent</div>
+</div>
+</div>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 3: 工具调用 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#d2a8ff">3. 工具调用</h2>
+  <span class="badge">1 test</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- TC-08 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-08</span>
+  <span class="tc-title">Bridge 调用 list_agents 工具</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent（至少注册 hermes 自身）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>，content="有哪些可用的 agent？"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Hermes 网关返回 tool_call: <span class="tool">list_agents({})</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">Bridge Agent Executor 处理 → <span class="tool">MessageBus.handle_tool_call("list_agents", {})</span></span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content"><span class="tool">MessageBus</span> 发送 <code class="http">GET {host_url}/api/agents</code></span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">Host discovery API 返回所有已注册 agent 列表</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">tool_result 返回 agent 列表 JSON → Hermes 网关整理成可读文本</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 最终 SSE 响应包含 agent 名称关键词（至少出现 "hermes"）
+  <br>• SSE 流中没有 <span class="event">error</span> 事件
+  <br>• Host API <code class="http">GET /api/agents</code> 被调用（可通过 Host 的 request log 确认）
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents</div>
+</div>
+</div>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 4: 错误处理 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#f85149">4. 错误处理</h2>
+  <span class="badge">2 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- TC-09 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-09</span>
+  <span class="tc-title">Bridge relay 到不存在的 agent</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + hermes bridge agent（不启动 agent-a）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>，content="请帮我问一下 agent-a 在不在"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Hermes 网关返回 tool_call: <span class="tool">send_to_agent("agent-a", "在不在吗？")</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content"><span class="tool">MessageBus.handle_tool_call()</span> → Host proxy → <span class="err">404 Agent 'agent-a' not found</span></span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">tool_result: <span class="err">"Agent 'agent-a' not found"</span></span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">Hermes 网关收到错误信息，回复用户 "agent-a 不可用" 或类似提示</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">SSE 流正常完成</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流正常完成（收到 <code>[DONE]</code>），不崩溃
+  <br>• 最终响应文本包含 "agent-a" 和错误相关信息（"不存在"/"找不到"/"不可用" 等）
+  <br>• Host proxy 返回了 404 给 tool_call 请求
+</div>
+<div class="fixture">Fixtures: real_host, bridge_agents（仅 hermes，不含 agent-a）</div>
+</div>
+</div>
+
+<!-- TC-10 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-10</span>
+<span class="tc-title">Bridge LLM 网关不可达</span>
+<span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host（不启动任何 agent）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">手动创建一个 <span class="llm">BridgeAdapter</span> 实例，api_base 指向一个<strong>不可达</strong>的地址（如 <code>http://127.0.0.1:19999/v1</code>）</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">创建 hermes Starlette app（通过 <code>create_app()</code>），注册到 Host Registry</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">发送 <code class="http">POST {host}/agent/hermes</code>，content="测试消息"</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content"><span class="llm">BridgeAdapter.invoke()</span> → httpx POST → <span class="err">ConnectError</span> / <span class="err">TimeoutError</span></span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">BridgeAgentExecutor 捕获异常 → stderr 输出 <span class="err">[Bridge ERROR]</span> → 返回 <span class="err">"ERROR: ..."</span></span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">A2A SDK 将错误包装为 status_update (INPUT_REQUIRED) + error message → SSE 流返回</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流正常完成（收到 <code>[DONE]</code>），Host 不崩溃
+  <br>• SSE 流包含 <span class="event">statusUpdate</span> 事件，其 message 中包含 "ERROR" 关键词
+  <br>• Host task repo 中 task 状态最终为 <span class="event">INPUT_REQUIRED</span>（agent 等待下一轮输入，而非 crashed）
+</div>
+<div class="fixture">Fixtures: real_host, custom_bridge_adapter (unreachable api_base)</div>
+</div>
+</div>
+
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#58a6ff"></div>Host / Proxy</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3fb950"></div>Agent</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f0883e"></div>LLM / Gateway</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#3fb950"></div>Tool Call</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#d2a8ff"></div>SSE Event</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f85149"></div>Error</div>
+</div>
+
+<script>
+function toggleModule(el) {
+  const body = el.nextElementSibling;
+  const toggle = el.querySelector('.toggle');
+  body.classList.toggle('collapsed');
+  toggle.classList.toggle('collapsed');
+}
+function toggleCase(el) {
+  const body = el.nextElementSibling;
+  const arrow = el.querySelector('.tc-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+</script>
+</div>
+</body>
+</html>

@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Helloworld Agent E2E Test Cases</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0d1117; color: #c9d1d9; line-height: 1.6; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  h1 { color: #f0883e; font-size: 2em; margin-bottom: 8px; border-bottom: 1px solid #30363d; padding-bottom: 16px; }
+  .subtitle { color: #8b949e; margin-bottom: 24px; font-size: 0.95em; }
+
+  .summary { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 20px; margin-bottom: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+  .summary-card { text-align: center; }
+  .summary-card .num { font-size: 2em; font-weight: 700; }
+  .summary-card .label { font-size: 0.85em; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; }
+  .total .num { color: #f0883e; }
+  .chat .num { color: #58a6ff; }
+  .multi .num { color: #3fb950; }
+  .disc .num { color: #d2a8ff; }
+  .proto .num { color: #79c0ff; }
+  .err .num { color: #f85149; }
+
+  .info-banner { background: #161b22; border: 1px solid #f0883e33; border-left: 3px solid #f0883e; border-radius: 8px; padding: 16px 20px; margin-bottom: 24px; }
+  .info-banner h3 { color: #f0883e; font-size: 0.9em; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+  .info-banner ul { list-style: none; padding: 0; }
+  .info-banner li { font-size: 0.9em; padding: 2px 0; }
+  .info-banner li::before { content: "›"; color: #f0883e; margin-right: 8px; font-weight: 700; }
+  .info-banner code { background: #1c2129; border: 1px solid #30363d; padding: 1px 6px; border-radius: 4px; font-family: 'SF Mono', Monaco, monospace; font-size: 0.9em; color: #79c0ff; }
+
+  .module { margin-bottom: 32px; }
+  .module-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; cursor: pointer; user-select: none; }
+  .module-header h2 { font-size: 1.3em; }
+  .module-header .badge { background: #30363d; color: #c9d1d9; border-radius: 12px; padding: 2px 10px; font-size: 0.8em; }
+  .module-header .toggle { color: #8b949e; font-size: 0.9em; margin-left: auto; transition: transform 0.2s; }
+  .module-header .toggle.collapsed { transform: rotate(-90deg); }
+  .module-body { border-left: 3px solid #30363d; padding-left: 20px; }
+  .module-body.collapsed { display: none; }
+
+  .test-case { background: #161b22; border: 1px solid #21262d; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+  .tc-header { padding: 12px 16px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  .tc-header:hover { background: #1c2129; }
+  .tc-id { font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace; font-size: 0.8em; color: #8b949e; background: #21262d; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+  .tc-title { font-weight: 600; font-size: 0.95em; }
+  .tc-arrow { margin-left: auto; color: #8b949e; transition: transform 0.2s; font-size: 0.8em; }
+  .tc-arrow.open { transform: rotate(90deg); }
+  .tc-body { padding: 0 16px 16px; display: none; }
+  .tc-body.open { display: block; }
+  .tc-section { margin-top: 12px; }
+  .tc-section h4 { color: #58a6ff; font-size: 0.85em; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+  .flow-steps { display: flex; flex-direction: column; gap: 6px; }
+  .step { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9em; }
+  .step-num { background: #30363d; color: #58a6ff; border-radius: 50%; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; font-size: 0.75em; font-weight: 700; flex-shrink: 0; margin-top: 2px; }
+  .step-content { flex: 1; }
+  .step-content code { background: #1c2129; border: 1px solid #30363d; padding: 1px 6px; border-radius: 4px; font-family: 'SF Mono', Monaco, monospace; font-size: 0.9em; color: #79c0ff; }
+  .step-content .http { color: #7ee787; }
+  .step-content .assert { color: #ffa657; }
+  .step-content .event { color: #d2a8ff; }
+  .step-content .llm { color: #f0883e; }
+  .step-content .tool { color: #3fb950; }
+  .verify { background: #1c2129; border-left: 3px solid #ffa657; padding: 8px 12px; border-radius: 0 4px 4px 0; font-size: 0.9em; margin-top: 8px; }
+  .verify strong { color: #ffa657; }
+  .fixture { color: #8b949e; font-size: 0.85em; margin-top: 8px; }
+  .fixture code { color: #8b949e; }
+
+  .diagrams { display: grid; grid-template-columns: repeat(auto-fit, minmax(500px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .architecture-diagram { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px 20px; font-family: 'SF Mono', Monaco, monospace; font-size: 0.82em; line-height: 1.7; white-space: pre; overflow-x: auto; color: #8b949e; }
+  .architecture-diagram .highlight { color: #f0883e; font-weight: 700; }
+  .architecture-diagram .component { color: #58a6ff; }
+  .architecture-diagram .agent { color: #3fb950; }
+  .architecture-diagram .data { color: #d2a8ff; }
+  .architecture-diagram .proto { color: #79c0ff; }
+  .architecture-diagram .err { color: #f85149; }
+  .diagram-label { font-size: 0.85em; font-weight: 600; color: #f0883e; margin-bottom: 8px; }
+  .diagram-wrapper { display: flex; flex-direction: column; }
+  .diagram-cases { font-size: 0.75em; color: #8b949e; margin-top: 4px; }
+
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.85em; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Helloworld Agent E2E 测试用例</h1>
+<p class="subtitle">Real LLM + Real Host + Real Agent — 多 Agent 协作端到端测试</p>
+
+<div class="summary">
+  <div class="summary-card total"><div class="num">17</div><div class="label">测试用例</div></div>
+  <div class="summary-card chat"><div class="num">4</div><div class="label">单 Agent 聊天</div></div>
+  <div class="summary-card multi"><div class="num">3</div><div class="label">多 Agent 协作</div></div>
+  <div class="summary-card disc"><div class="num">4</div><div class="label">发现 / 技能</div></div>
+  <div class="summary-card proto"><div class="num">4</div><div class="label">A2A 协议</div></div>
+  <div class="summary-card err"><div class="num">2</div><div class="label">错误处理</div></div>
+</div>
+
+<div class="info-banner">
+  <h3>测试架构要点</h3>
+  <ul>
+    <li><strong>Real LLM</strong>: 所有测试调用真实 LLM API（config.yaml 中的 mimo-v2.5-pro），不做 mock</li>
+    <li><strong>In-Process</strong>: Host 和 Agent 都在进程内通过 uvicorn.Server 启动，使用随机端口</li>
+    <li><strong>门控运行</strong>: 通过 <code>@pytest.mark.real_llm</code> 标记，默认不运行，需 <code>pytest e2e/agents/</code></li>
+    <li><strong>宽松断言</strong>: LLM 返回不确定，断言基于结构化和关键词匹配，不精确匹配文本</li>
+  </ul>
+</div>
+
+<div class="diagrams">
+
+<!-- 1. SSE through Host proxy -->
+<div class="diagram-wrapper">
+<div class="diagram-label">1. SSE 流式（经 Host 代理）</div>
+<div class="diagram-cases">TC-01, 02, 03, 04, 12, 13</div>
+<div class="architecture-diagram"><span class="highlight">Client → Host proxy → Agent → LLM → SSE</span>
+
+  <span class="component">Client</span>
+    │ POST /agent/agent-a
+    │ Accept: text/event-stream
+    │ { sendStreamingMessage }
+    ▼
+  <span class="component">Host</span> (proxy)
+    │ registry.get_client("agent-a")
+    │ httpx POST → agent_url
+    ▼
+  <span class="agent">agent-a</span> (HelloWorldAgentExecutor)
+    │ execute() → invoke()
+    │ messages + tools → <span class="llm">LLM API</span>
+    ▼
+  <span class="llm">LLM</span> (mimo-v2.5-pro)
+    │ chat.completions.create()
+    ▼
+  <span class="agent">agent-a</span>
+    │ event_queue: task → working → artifact
+    │ SSE stream ──────────────────►
+    ▼
+  <span class="component">Host</span> (proxy 透传 SSE)
+    │ 同时: task_repo, msg_repo, tracer
+    ▼
+  <span class="component">Client</span> ← SSE events</div>
+</div>
+
+<!-- 2. Multi-agent tool call chain -->
+<div class="diagram-wrapper">
+<div class="diagram-label">2. 多 Agent 工具调用链</div>
+<div class="diagram-cases">TC-05, 06, 07</div>
+<div class="architecture-diagram"><span class="highlight">Client → Agent-A → LLM → tool_call → Host → Agent-B → LLM → ...</span>
+
+  <span class="component">Client</span>
+    │ "问 agent-b 2+2等于几"
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">agent-a</span>
+    │ <span class="llm">LLM</span>: 需要 contact agent-b
+    │ tool_call: send_to_agent("agent-b", "...")
+    ▼
+  <span class="tool">MessageBus.handle_tool_call()</span>
+    │ POST {host}/agent/agent-b
+    ▼
+  <span class="component">Host</span> proxy → <span class="agent">agent-b</span>
+    │ <span class="llm">LLM</span>: 2+2=4
+    │ → SSE response
+    ▼
+  <span class="component">Host</span> → tool_result → <span class="agent">agent-a</span>
+    │ <span class="llm">LLM</span> 第二轮: 总结 "agent-b 说 4"
+    │ → artifactUpdate
+    ▼
+  <span class="component">Client</span> ← 最终 SSE</div>
+</div>
+
+<!-- 3. Non-streaming SendMessage -->
+<div class="diagram-wrapper">
+<div class="diagram-label">3. 非流式 SendMessage</div>
+<div class="diagram-cases">TC-14</div>
+<div class="architecture-diagram"><span class="proto">method: "SendMessage" → 一次性 JSON 响应（非 SSE）</span>
+
+  <span class="component">Client</span>
+    │ POST {agent}/
+    │ { "method": "SendMessage", ... }
+    ▼
+  <span class="agent">agent-a</span> (A2A SDK JsonRpcDispatcher)
+    │ _process_non_streaming_request()
+    │ on_message_send()
+    ▼
+  <span class="agent">agent-a</span> (HelloWorldAgentExecutor)
+    │ execute() → invoke() → <span class="llm">LLM</span>
+    │ <span style="color:#ffa657">阻塞等待</span> agent 全部处理完成
+    ▼
+  <span class="component">Client</span> ← JSON
+    │ { "result": { "task": {...} } }
+    │ Content-Type: application/json
+    │ <span style="color:#f85149">不是 SSE！不是 text/event-stream！</span></div>
+</div>
+
+<!-- 4. Task lifecycle -->
+<div class="diagram-wrapper">
+<div class="diagram-label">4. 任务生命周期查询</div>
+<div class="diagram-cases">TC-15, 16</div>
+<div class="architecture-diagram"><span class="proto">GetTask / CancelTask — 纯 JSON-RPC，无 LLM 调用</span>
+
+  <span class="component">Client</span>
+    │ { "method": "GetTask",
+    │   "params": { "id": { "taskId": "xxx" } } }
+    ▼
+  <span class="agent">agent-a</span> (A2A SDK)
+    │ on_get_task()
+    ▼
+  <span class="data">InMemoryTaskStore</span>
+    │ tasks[taskId] → Task object
+    ▼
+  <span class="component">Client</span> ← JSON { "result": { "id": ..., "status": ... } }
+
+  ─────────────────────────────────────
+
+  <span class="component">Client</span>
+    │ { "method": "CancelTask", ... }
+    ▼
+  <span class="agent">agent-a</span> (A2A SDK)
+    │ on_cancel_task()
+    │ → executor.cancel()
+    ▼
+  <span class="err">NotImplementedError</span>
+    │ "Cancellation not supported"
+    ▼
+  <span class="component">Client</span> ← JSON { "error": { "message": "...not supported" } }</div>
+</div>
+
+<!-- 5. Direct agent access -->
+<div class="diagram-wrapper">
+<div class="diagram-label">5. 直连 Agent（绕过 Host）</div>
+<div class="diagram-cases">TC-17</div>
+<div class="architecture-diagram"><span class="highlight">Client → Agent 直连，Host 完全不知道</span>
+
+  ┌────────────────────────────────────────────┐
+  │  <span class="component">Client</span>                                │
+  │    │                                     │
+  │    │ POST {agent-a}/ (SSE)               │  POST {host}/api/tasks
+  │    │ { sendStreamingMessage }             │  (查询 Host 的 task 列表)
+  │    ▼                                     ▼
+  │  <span class="agent">agent-a</span>                              <span class="component">Host</span>
+  │    │ <span class="llm">LLM</span> → response                  │ task_repo: []
+  │    │ SSE ──►                             │ <span style="color:#f85149">无记录！</span>
+  │    │                                     │
+  │    └── <span style="color:#f85149">完全独立，Host 不参与</span> ──────┘
+  └────────────────────────────────────────────┘</div>
+</div>
+
+<!-- 6. Discovery -->
+<div class="diagram-wrapper">
+<div class="diagram-label">6. Agent Card 发现</div>
+<div class="diagram-cases">TC-08, 09, 10, 11</div>
+<div class="architecture-diagram"><span class="data">两种发现路径，无 LLM 调用</span>
+
+  <span style="color:#79c0ff">路径 A: 直连 Agent Card</span>
+
+  <span class="component">Client</span>
+    │ GET {agent-a}/.well-known/agent.json
+    ▼
+  <span class="agent">agent-a</span> (A2A SDK agent-card routes)
+    │ AgentCard: name, version, skills,
+    │ capabilities.streaming, ...
+    ▼
+  <span class="component">Client</span> ← JSON
+
+  ─────────────────────────────────────
+
+  <span style="color:#79c0ff">路径 B: 经 Host 发现 API</span>
+
+  <span class="component">Client</span>
+    │ GET {host}/api/agents
+    ▼
+  <span class="component">Host</span> (discovery)
+    │ registry.list_agents()
+    │ + registry.get_client() → card
+    ▼
+  <span class="component">Client</span> ← JSON [{ name, skills, status, ... }]</div>
+</div>
+
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 1: 单 Agent 聊天 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#58a6ff">1. 单 Agent 聊天</h2>
+  <span class="badge">4 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- 1.1 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-01</span>
+  <span class="tc-title">单 agent 基本聊天</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host（in-memory DB, random port）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">读取 config.yaml → 使用 <code>create_app("agent-a", host_url)</code> 创建真实 helloworld agent Starlette app</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">在随机端口启动 agent-a → 注册到 Host Registry</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">发送 <code class="http">POST {host}/agent/agent-a</code>（A2A JSON-RPC sendStreamingMessage, content="Hello, how are you?"）</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">Host proxy 转发 SSE 请求给 agent-a</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">agent-a <span class="llm">HelloWorldAgentExecutor.execute()</span> → <span class="llm">HelloWorldAgent.invoke()</span> → <span class="llm">AsyncOpenAI.chat.completions.create()</span> 调用真实 LLM</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">LLM 返回响应 → executor 将结果包装为 A2A 事件 → 通过 EventQueue 推送 SSE 流</span></div>
+  <div class="step"><span class="step-num">8</span><span class="step-content">Host proxy 透传 SSE 流回客户端</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流包含 <span class="event">task</span> 事件（有 task_id）
+  <br>• 至少一个 <span class="event">statusUpdate</span> 事件（state 为 WORKING）
+  <br>• 至少一个 <span class="event">artifactUpdate</span> 事件（artifact 的 text 非空）
+  <br>• Host task repo 中有对应的 task 记录
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 1.2 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-02</span>
+  <span class="tc-title">上下文连续性 — 多轮对话记忆</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a（真实 helloworld agent）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">第一次请求：<code class="http">POST {host}/agent/agent-a</code>，context_id="ctx-memory"，content="我叫 Alice，请记住"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a <span class="llm">HelloWorldAgentExecutor</span> 收到消息 → 追加到 <code>_history["ctx-memory"]</code> → 调用 <span class="llm">LLM</span> → 返回确认</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">等待第一次响应完成</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">第二次请求：<code class="http">POST {host}/agent/agent-a</code>，<strong>相同</strong> context_id="ctx-memory"，content="我叫什么名字？"</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">agent-a 从 <code>_history["ctx-memory"]</code> 加载历史（含上一轮的 user+assistant）→ 追加新消息 → 调用 <span class="llm">LLM</span>（含完整上下文）→ 返回答案</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong> 第二条回复的 artifactUpdate text 中包含 <span class="assert">"Alice"</span>（不区分大小写）</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 1.3 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-03</span>
+  <span class="tc-title">空消息处理 — 不崩溃</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/agent-a</code>，content=""（空字符串）</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a 收到空输入 → <span class="llm">LLM</span> 收到空的 user message → 返回某种回复</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">SSE 流正常返回</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong> 请求不抛异常；SSE 流结构完整（task + statusUpdate + artifactUpdate）</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 1.4 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-04</span>
+  <span class="tc-title">并发请求 — 多 context 互不干扰</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">使用 <code>asyncio.gather</code> 同时发送 2 个请求：
+    <br>• 请求 A：context_id="ctx-A"，content="说一个颜色"
+    <br>• 请求 B：context_id="ctx-B"，content="说一个数字"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a 为每个 context_id 维护独立的 <code>_history</code> → 两次 <span class="llm">LLM</span> 调用互不影响</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">两个 SSE 流各自返回</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong> 两条消息都收到完整响应；两个响应内容不同（或各自独立返回有效文本）</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 2: 多 Agent 协作 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#3fb950">2. 多 Agent 协作</h2>
+  <span class="badge">3 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- 2.1 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-05</span>
+  <span class="tc-title">agent-a 中继消息给 agent-b（核心多 Agent 场景）</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a（有 relay_to_agent 技能）+ agent-b</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/agent-a</code>，content="问 agent-b：2+2 等于几？"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a 收到消息 → <span class="llm">LLM</span> 判断需要联系 agent-b → 返回 <span class="tool">tool_call</span>: <code class="tool">send_to_agent(agent_name="agent-b", message="2+2 等于几？")</code></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content"><span class="tool">on_tool_call("call", "send_to_agent", {...})</span> → SSE statusUpdate 事件 "[tool_call] send_to_agent(...)"</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content"><span class="tool">MessageBus.handle_tool_call("send_to_agent", {"agent_name":"agent-b","message":"..."}, host_url)</span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">MessageBus 发起 <code class="http">POST {host}/agent/agent-b</code> → Host proxy 转发给 agent-b</span></div>
+  <div class="step"><span class="step-num">7</span><span class="step-content">agent-b 收到消息 → <span class="llm">LLM</span> 计算 2+2=4 → 返回 "4" 或 "等于四"</span></div>
+  <div class="step"><span class="step-num">8</span><span class="step-content">agent-a 收到 tool result → <span class="tool">on_tool_call("result", "send_to_agent", "...4...")</span> → SSE statusUpdate 事件</span></div>
+  <div class="step"><span class="step-num">9</span><span class="step-content">agent-a <span class="llm">LLM</span> 第二轮调用（带 tool result）→ 总结回复 → artifactUpdate 输出最终结果</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流中出现 statusUpdate 事件，文本包含 <span class="tool">"send_to_agent"</span> 和 <span class="tool">"agent-b"</span>
+  <br>• SSE 流中出现 tool_result 相关的 statusUpdate 事件
+  <br>• 最终 artifactUpdate 的 text 包含 <span class="assert">"4"</span> 或 <span class="assert">"四"</span>
+  <br>• Host trace 中有 <span class="event">TOOL_CALL</span> 和 <span class="event">TOOL_RESULT</span> 事件
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 2.2 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-06</span>
+  <span class="tc-title">链式调用 — agent-a 让 agent-b 说笑话</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a + agent-b</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/agent-a</code>，content="联系 agent-b 让它说个笑话"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a <span class="llm">LLM</span> → <span class="tool">tool_call: send_to_agent("agent-b", "说个笑话")</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">Host proxy → agent-b → <span class="llm">LLM</span> 生成笑话 → 返回</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">agent-a 收到笑话 → <span class="llm">LLM</span> 总结 → artifactUpdate 输出</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流的 statusUpdate 中提到 <span class="tool">"agent-b"</span>（确认工具调用发生）
+  <br>• 最终 artifactUpdate text 非空（agent-b 确实被调用并返回了内容）
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 2.3 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-07</span>
+  <span class="tc-title">工具调用追踪 — Host trace 验证</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a + agent-b</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送多 agent 消息："问 agent-b 今天的日期"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">完整的 tool call 链执行（同 TC-05 流程）</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">从 SSE 流的 <span class="event">task</span> 事件中提取 task_id</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">查询 <code class="http">GET {host}/api/tasks/{task_id}/trace</code></span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• trace 列表非空
+  <br>• 包含 <span class="event">event_type</span> 为 <span class="event">"TOOL_CALL"</span> 的事件
+  <br>• 包含 <span class="event">event_type</span> 为 <span class="event">"TOOL_RESULT"</span> 的事件
+  <br>• <span class="event">target_agent</span> 字段指向 "agent-b"
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 3: Agent Card / 技能发现 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#d2a8ff">3. Agent Card / 技能发现</h2>
+  <span class="badge">4 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- 3.1 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-08</span>
+  <span class="tc-title">直接访问 agent-a 的 Agent Card</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a（真实 helloworld agent，随机端口）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">GET {agent-a}/.well-known/agent.json</code>（A2A 标准 Agent Card 端点）</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a 的 Starlette app 中 <code>create_agent_card_routes(agent_card)</code> 返回 AgentCard JSON</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• <code>name</code> == "agent-a"
+  <br>• <code>version</code> == "0.1.0"
+  <br>• <code>capabilities.streaming</code> == true
+  <br>• <code>skills</code> 包含 id 为 "chat" 和 "relay_to_agent" 的技能
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 3.2 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-09</span>
+  <span class="tc-title">agent-b 的 Agent Card 技能（只有 chat）</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-b</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">GET {agent-b}/.well-known/agent.json</code></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">config.yaml 中 agent-b 只定义了 chat 技能 → <code>_build_skills()</code> 只返回 1 个技能</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• <code>skills</code> 数组长度为 1
+  <br>• 唯一技能 id 为 "chat"
+  <br>• 不包含 "relay_to_agent"
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 3.3 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-10</span>
+  <span class="tc-title">Host 发现 API 返回真实 agent 信息</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a + agent-b → 通过 Registry 注册两个真实 agent</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">GET {host}/api/agents</code></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Discovery handler 调用 registry.list_agents() → DB 返回 2 条记录</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">对每个记录调用 registry.get_client(name) → 获取 AgentConnection.card → 覆盖 description/version/skills</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 返回列表包含 "agent-a" 和 "agent-b"
+  <br>• agent-a 的 skills 包含 "chat" 和 "relay_to_agent"
+  <br>• agent-b 的 skills 只包含 "chat"
+  <br>• 两个 agent 的 status 都为 "connected"
+  <br>• description 和 version 来自真实 AgentCard（非空）
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 3.4 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-11</span>
+  <span class="tc-title">Host 单个 agent 详情 API</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">GET {host}/api/agents/agent-a</code></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Discovery handler: registry.get_agent("agent-a") → registry.get_client("agent-a") → 组装详情</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• description 非空（来自 AgentCard）
+  <br>• version == "0.1.0"
+  <br>• skills 正确（chat + relay_to_agent）
+  <br>• status == "connected"
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 4: A2A JSON-RPC 协议 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#79c0ff">4. A2A JSON-RPC 协议</h2>
+  <span class="badge">4 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- 4.1 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-14</span>
+  <span class="tc-title">非流式 SendMessage — 一次性 JSON 响应</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">直接向 agent-a 发送 A2A JSON-RPC 请求，<code class="http">POST {agent-a}/</code>
+    <br>body: <code>{"jsonrpc":"2.0","id":"1","method":"SendMessage","params":{"message":{"role":"user","parts":[{"kind":"text","text":"你好"}]}}}</code></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">A2A SDK <code>JsonRpcDispatcher</code> 识别 method="SendMessage" → 走非流式分支 <code>_process_non_streaming_request</code></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">调用 <code>request_handler.on_message_send()</code> → <span class="llm">HelloWorldAgentExecutor.execute()</span> → <span class="llm">LLM</span> 调用 → 等待完成</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">返回单个 JSON-RPC 响应（<strong>非</strong> SSE 流），result 包含 <span class="event">SendMessageResponse</span>（task 或 message）</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 响应为普通 JSON（Content-Type: application/json，非 text/event-stream）
+  <br>• JSON-RPC envelope 中 <code>result</code> 包含 <span class="event">task</span> 或 <span class="event">message</span> 字段
+  <br>• task/message 中有有效的文本内容（非空）
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents（直接请求 agent URL）</div>
+</div>
+</div>
+
+<!-- 4.2 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-15</span>
+  <span class="tc-title">GetTask — 任务状态查询</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">先通过 <code class="http">SendStreamingMessage</code> 发消息 "hello"，从 SSE 流的 <span class="event">task</span> 事件中提取 <code>task_id</code></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">等待 SSE 流结束（agent 处理完成）</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">向 agent-a 发送 JSON-RPC <code class="http">GetTask</code> 请求：
+    <br>body: <code>{"jsonrpc":"2.0","id":"2","method":"GetTask","params":{"id":{"taskId":"{task_id}"}}}</code></span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">A2A SDK <code>on_get_task()</code> → 从 InMemoryTaskStore 查找 task → 返回 task 对象</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• 响应包含 task 对象
+  <br>• <code>task.id</code> 与之前获取的 task_id 匹配
+  <br>• <code>task.status.state</code> 为终态（INPUT_REQUIRED 或 COMPLETED，非 SUBMITTED/WORKING）
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 4.3 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-16</span>
+  <span class="tc-title">CancelTask — NotImplementedError 传播</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">先发一条消息获取有效的 task_id（通过 SendStreamingMessage）</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">向 agent-a 发送 JSON-RPC <code class="http">CancelTask</code> 请求：
+    <br>body: <code>{"jsonrpc":"2.0","id":"3","method":"CancelTask","params":{"id":{"taskId":"{task_id}"}}}</code></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">A2A SDK <code>on_cancel_task()</code> → 调用 <code>HelloWorldAgentExecutor.cancel()</code></span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">executor.cancel() 抛出 <code>NotImplementedError("Cancellation not supported")</code></span></div>
+  <div class="step"><span class="step-num">6</span><span class="step-content">A2A SDK 捕获异常 → 返回 JSON-RPC error 响应</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• JSON-RPC 响应包含 <code>error</code> 字段（非 <code>result</code>）
+  <br>• error 信息中包含 <span class="assert">"not supported"</span> 或 <span class="assert">"NotImplementedError"</span>
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 4.4 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-17</span>
+  <span class="tc-title">直接调 agent（绕过 Host proxy）</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a（agent-a 在随机端口独立运行）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">直接向 agent-a 发送 <code class="http">POST {agent-a}/</code>（SendStreamingMessage），<strong>不经过 Host</strong></span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a 收到请求 → <span class="llm">LLM</span> 处理 → 返回 SSE 流</span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content">同时查询 Host <code class="http">GET {host}/api/tasks</code> 确认 Host 不知道这次请求</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流结构完整（task + statusUpdate + artifactUpdate）
+  <br>• artifactUpdate text 非空
+  <br>• Host <code>GET /api/tasks</code> 返回空列表或不含此次 task_id（请求未经过 Host）
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents（直接请求 agent URL，不走 Host）</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODULE 5: 错误处理 -->
+<!-- ============================================================ -->
+<div class="module">
+<div class="module-header" onclick="toggleModule(this)">
+  <h2 style="color:#f85149">5. 错误处理</h2>
+  <span class="badge">2 tests</span>
+  <span class="toggle">&#9660;</span>
+</div>
+<div class="module-body">
+
+<!-- 4.1 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-12</span>
+  <span class="tc-title">目标 agent 不存在 — LLM 工具调用失败传播</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host + agent-a（只注册 agent-a，不注册 agent-nonexistent）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/agent-a</code>，content="联系 agent-nonexistent 问好"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">agent-a <span class="llm">LLM</span> → <span class="tool">tool_call: send_to_agent("agent-nonexistent", "问好")</span></span></div>
+  <div class="step"><span class="step-num">4</span><span class="step-content"><span class="tool">MessageBus.handle_tool_call</span> → <code class="http">POST {host}/agent/agent-nonexistent</code> → Host proxy: registry.get_client("agent-nonexistent") → None → 返回 404</span></div>
+  <div class="step"><span class="step-num">5</span><span class="step-content">tool_call 返回错误信息 → agent-a <span class="llm">LLM</span> 收到错误结果 → 在最终回复中报告失败</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong>
+  <br>• SSE 流的 statusUpdate 中出现 <span class="tool">"send_to_agent"</span> 和 <span class="tool">"agent-nonexistent"</span>
+  <br>• 最终 artifactUpdate text 中包含 <span class="assert">"not found"</span> 或 <span class="assert">"不存在"</span>（不区分大小写）
+</div>
+<div class="fixture">Fixtures: real_host, helloworld_agents</div>
+</div>
+</div>
+
+<!-- 4.2 -->
+<div class="test-case">
+<div class="tc-header" onclick="toggleCase(this)">
+  <span class="tc-id">TC-13</span>
+  <span class="tc-title">Host 无可用 agent — 直接代理失败</span>
+  <span class="tc-arrow">&#9654;</span>
+</div>
+<div class="tc-body">
+<div class="tc-section"><h4>执行流程</h4>
+<div class="flow-steps">
+  <div class="step"><span class="step-num">1</span><span class="step-content">启动 Host（<strong>不注册任何 agent</strong>）</span></div>
+  <div class="step"><span class="step-num">2</span><span class="step-content">发送 <code class="http">POST {host}/agent/agent-a</code>，content="hello"</span></div>
+  <div class="step"><span class="step-num">3</span><span class="step-content">Proxy handler: registry.get_client("agent-a") → None → 返回错误响应</span></div>
+</div></div>
+<div class="verify"><strong>验证:</strong> HTTP 状态码非 200（404）；响应包含错误信息</div>
+<div class="fixture">Fixtures: real_host（无 helloworld_agents）</div>
+</div>
+</div>
+
+</div>
+</div>
+
+</div>
+
+<script>
+function toggleModule(header) {
+  const body = header.nextElementSibling;
+  const toggle = header.querySelector('.toggle');
+  body.classList.toggle('collapsed');
+  toggle.classList.toggle('collapsed');
+}
+
+function toggleCase(header) {
+  const body = header.nextElementSibling;
+  const arrow = header.querySelector('.tc-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+
+// Auto-expand all test cases on page load
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.tc-body').forEach(b => b.classList.add('open'));
+  document.querySelectorAll('.tc-arrow').forEach(a => a.classList.add('open'));
+});
+</script>
+
+</body>
+</html>
