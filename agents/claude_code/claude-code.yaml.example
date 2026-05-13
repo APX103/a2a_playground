@@ -1,0 +1,10 @@
+name: claude-code
+port: 10006
+type: claude_code
+skills: []
+claude_code:
+  model: glm-5-turbo
+  skip_permissions: true
+  max_budget_usd: 1.0
+host_url: http://10.1.52.70:7860
+secret: YOUR_SECRET_HERE

@@ -87,7 +87,7 @@ class MessageBus:
             yield {"type": "error", "text": f"Agent '{target_name}' not found"}
             return
 
-        task = await self.create_task(f"{agent_name}->{target_name}")
+        task = await self.create_task(target_name)
 
         message_id = str(uuid.uuid4())
         message = new_text_message(text, role=Role.ROLE_USER)

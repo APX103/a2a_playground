@@ -2,13 +2,16 @@
 set -e
 cd "$(dirname "$0")"
 
-# Load host port from config.yaml
-HOST_PORT=$(python3 -c "
+# Load host address from config.yaml
+HOST_CFG=$(python3 -c "
 import yaml
 with open('config.yaml') as f:
-    print(yaml.safe_load(f).get('host', {}).get('port', 7860))
-" 2>/dev/null || echo "7860")
-API_URL="http://127.0.0.1:${HOST_PORT}"
+    c = yaml.safe_load(f).get('host', {})
+    print(c.get('host', '127.0.0.1'), c.get('port', 7860))
+" 2>/dev/null || echo "127.0.0.1 7860")
+HOST_HOST=$(echo "$HOST_CFG" | awk '{print $1}')
+HOST_PORT=$(echo "$HOST_CFG" | awk '{print $2}')
+API_URL="http://${HOST_HOST}:${HOST_PORT}"
 
 echo "Starting A2A Playground..."
 echo "Host API at ${API_URL}"

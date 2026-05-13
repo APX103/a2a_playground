@@ -2,5 +2,9 @@
 **/.DS_Store
 *.pyc
 config.yaml
-data/
+/data/
 .claude/
+**/node_modules
+# Agent configs contain secrets — only keep .example.yaml in git
+agents/*/*.yaml
+!agents/*/*.example.yaml

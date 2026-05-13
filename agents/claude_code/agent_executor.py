@@ -35,8 +35,18 @@ class ClaudeCodeAgentExecutor(AgentExecutor):
             cmd.append("--dangerously-skip-permissions")
         if cc.no_session_persistence:
             cmd.append("--no-session-persistence")
+
+        # Inject A2A platform system prompt
+        platform_prompt = (
+            "You are an AI agent running on the A2A (Agent-to-Agent) playground platform. "
+            f"Platform URL: {self.host_url}\n"
+            "You can communicate with other agents on this platform. "
+            "When the user asks you to contact another agent, forward the request appropriately."
+        )
         if cc.append_system_prompt:
-            cmd.extend(["--append-system-prompt", cc.append_system_prompt])
+            platform_prompt += "\n\n" + cc.append_system_prompt
+        cmd.extend(["--append-system-prompt", platform_prompt])
+
         if cc.add_dir:
             for d in cc.add_dir:
                 cmd.extend(["--add-dir", d])

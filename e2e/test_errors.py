@@ -48,7 +48,7 @@ async def test_agent_error_task_state(e2e_host):
     assert len(error_events) >= 1
 
     # Task state should be ERROR
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     error_tasks = [t for t in tasks if "error-agent" in t.agent_name]
     assert len(error_tasks) >= 1
     assert error_tasks[0].state == "ERROR"
@@ -135,8 +135,8 @@ async def test_self_messaging(e2e_host, fake_agent):
     result = await e2e_host.message_bus.send("agent-a", "agent-a", "self-message")
     assert "echo: self-message" in result
 
-    tasks = await e2e_host.task_repo.list()
-    self_tasks = [t for t in tasks if "agent-a->agent-a" in t.agent_name]
+    tasks, _ = await e2e_host.task_repo.list()
+    self_tasks = [t for t in tasks if t.agent_name == "agent-a"]
     assert len(self_tasks) >= 1
 
 

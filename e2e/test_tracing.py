@@ -24,7 +24,7 @@ async def test_message_creates_trace(e2e_host, fake_agent):
         events.append(event)
 
     # Get the task created for this send
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 1
     task = tasks[0]
 
@@ -58,7 +58,7 @@ async def test_error_creates_trace(e2e_host):
     assert len(error_events) >= 1
 
     # The task is created before the HTTP call, so it exists even on error
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 1
     task = tasks[0]
 
@@ -78,7 +78,7 @@ async def test_trace_timeline_ordering(e2e_host, fake_agent):
     async for _ in e2e_host.message_bus.send_streaming("sender", "agent-a", "ordering test"):
         pass
 
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 1
     task = tasks[0]
 
@@ -104,7 +104,7 @@ async def test_trace_with_task_state_transitions(e2e_host):
     async for _ in e2e_host.message_bus.send_streaming("sender", "task-agent", "state check"):
         pass
 
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 1
     task = tasks[0]
 
@@ -137,7 +137,7 @@ async def test_get_debug_trace_format(e2e_host, fake_agent):
     """get_debug_trace output should contain 'SEND:' and 'RESPONSE:' labels."""
     await e2e_host.message_bus.send("sender", "agent-a", "hello")
 
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 1
     task = tasks[0]
 
@@ -162,7 +162,7 @@ async def test_multi_agent_trace(e2e_host):
     async for _ in e2e_host.message_bus.send_streaming("user", "agent-b", "hello b"):
         pass
 
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 2
 
     for task in tasks:

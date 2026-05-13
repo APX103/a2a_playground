@@ -141,7 +141,7 @@ async def e2e_host() -> E2EHostInfo:
     registry = Registry(agent_repo)
     message_bus = MessageBus(registry, tracer, message_repo, task_repo)
 
-    app = create_app(registry, task_repo, tracer)
+    app = create_app(registry, task_repo, tracer, message_bus=message_bus, message_repo=message_repo)
     url, server = await _start_server(app)
 
     info = E2EHostInfo(

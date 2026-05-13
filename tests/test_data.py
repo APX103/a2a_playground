@@ -146,8 +146,9 @@ class TestTaskRepo:
         repo = repos["task"]
         await repo.create(TaskRecord(local_task_id="t1", agent_name="a"))
         await repo.create(TaskRecord(local_task_id="t2", agent_name="b"))
-        result = await repo.list()
+        result, total = await repo.list()
         assert len(result) == 2
+        assert total == 2
         assert result[0].local_task_id == "t2"  # newest first
 
     @pytest.mark.asyncio
@@ -155,8 +156,9 @@ class TestTaskRepo:
         repo = repos["task"]
         await repo.create(TaskRecord(local_task_id="t1", agent_name="a"))
         await repo.create(TaskRecord(local_task_id="t2", agent_name="b"))
-        result = await repo.list(agent_name="a")
+        result, total = await repo.list(agent_name="a")
         assert len(result) == 1
+        assert total == 1
         assert result[0].agent_name == "a"
 
     @pytest.mark.asyncio
@@ -165,8 +167,9 @@ class TestTaskRepo:
         await repo.create(TaskRecord(local_task_id="t1", agent_name="a"))
         await repo.create(TaskRecord(local_task_id="t2", agent_name="a"))
         await repo.update("t2", state="COMPLETED")
-        result = await repo.list(state="COMPLETED")
+        result, total = await repo.list(state="COMPLETED")
         assert len(result) == 1
+        assert total == 1
         assert result[0].local_task_id == "t2"
 
     @pytest.mark.asyncio
@@ -218,6 +221,35 @@ class TestMessageRepo:
         await repo.append(MessageRecord(task_id="t1", role="user", content="hi", timestamp="2026-01-01T00:00:00"))
         msgs = await repo.get_by_task("t1")
         assert msgs[0].timestamp == "2026-01-01T00:00:00"
+
+    @pytest.mark.asyncio
+    async def test_get_by_context(self, repos):
+        from host.data.models import TaskRecord
+
+        task_repo = repos["task"]
+        msg_repo = repos["message"]
+
+        # Create tasks with context
+        await task_repo.create(TaskRecord(local_task_id="t1", agent_name="agent-a", context_id="ctx-1"))
+        await task_repo.create(TaskRecord(local_task_id="t2", agent_name="agent-a", context_id="ctx-1"))
+        await task_repo.create(TaskRecord(local_task_id="t3", agent_name="agent-b", context_id="ctx-2"))
+
+        # Append messages to tasks
+        await msg_repo.append(MessageRecord(task_id="t1", role="user", content="hello"))
+        await msg_repo.append(MessageRecord(task_id="t2", role="agent", content="hi there"))
+        await msg_repo.append(MessageRecord(task_id="t3", role="user", content="other context"))
+
+        msgs = await msg_repo.get_by_context("ctx-1")
+        assert len(msgs) == 2
+        assert msgs[0].task_id == "t1"
+        assert msgs[0].content == "hello"
+        assert msgs[1].task_id == "t2"
+        assert msgs[1].content == "hi there"
+
+    @pytest.mark.asyncio
+    async def test_get_by_context_empty(self, repos):
+        msgs = await repos["message"].get_by_context("nonexistent")
+        assert msgs == []
 
 
 # ── TraceRepo ─────────────────────────────────────────────────────────────

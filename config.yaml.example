@@ -4,8 +4,12 @@ llm:
   api_key: "sk-your-key-here"
 
 host:
+  host: "127.0.0.1"           # Bind address. Use "0.0.0.0" to allow remote agents.
   port: 7860
   database_path: "./data/a2a.db"
+  admin_token: "changeme"
+  page_size: 20
+  agent_stale_seconds: 300    # How long before a secret-less agent record can be overwritten
 
 # Agent instances are now defined in their own YAML files under agents/{type}/
 # Example: agents/helloworld/agent-a.yaml, agents/bridge/openclaw.yaml

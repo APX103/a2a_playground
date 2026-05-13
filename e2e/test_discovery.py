@@ -109,11 +109,13 @@ async def test_capabilities_empty_agents(e2e_host):
 # ---------------------------------------------------------------------------
 
 async def test_list_tasks_empty(e2e_host):
-    """GET /api/tasks with no tasks should return []."""
+    """GET /api/tasks with no tasks should return empty page."""
     async with httpx.AsyncClient(base_url=e2e_host.base_url, timeout=10.0) as client:
         resp = await client.get("/api/tasks")
     assert resp.status_code == 200
-    assert resp.json() == []
+    data = resp.json()
+    assert data["items"] == []
+    assert data["total"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -127,11 +129,11 @@ async def test_list_tasks_with_data(e2e_host, fake_agent):
     async with httpx.AsyncClient(base_url=e2e_host.base_url, timeout=10.0) as client:
         resp = await client.get("/api/tasks")
     assert resp.status_code == 200
-    tasks = resp.json()
-    assert len(tasks) >= 1
-    # The task agent_name is "user->agent-a"
-    agent_names = {t["agent_name"] for t in tasks}
-    assert any("agent-a" in name for name in agent_names)
+    data = resp.json()
+    assert len(data["items"]) >= 1
+    # The task agent_name is "agent-a" (target agent only)
+    agent_names = {t["agent_name"] for t in data["items"]}
+    assert "agent-a" in agent_names
 
 
 # ---------------------------------------------------------------------------
@@ -149,21 +151,21 @@ async def test_list_tasks_filter_by_agent(e2e_host):
     await e2e_host.message_bus.send("user", "agent-b", "hello b")
 
     async with httpx.AsyncClient(base_url=e2e_host.base_url, timeout=10.0) as client:
-        resp_a = await client.get("/api/tasks", params={"agent_name": "user->agent-a"})
-        resp_b = await client.get("/api/tasks", params={"agent_name": "user->agent-b"})
+        resp_a = await client.get("/api/tasks", params={"agent_name": "agent-a"})
+        resp_b = await client.get("/api/tasks", params={"agent_name": "agent-b"})
 
     assert resp_a.status_code == 200
     assert resp_b.status_code == 200
 
-    tasks_a = resp_a.json()
-    tasks_b = resp_b.json()
+    tasks_a = resp_a.json()["items"]
+    tasks_b = resp_b.json()["items"]
 
-    # All tasks in resp_a should have agent_name "user->agent-a"
+    # All tasks in resp_a should have agent_name "agent-a"
     for t in tasks_a:
-        assert t["agent_name"] == "user->agent-a"
-    # All tasks in resp_b should have agent_name "user->agent-b"
+        assert t["agent_name"] == "agent-a"
+    # All tasks in resp_b should have agent_name "agent-b"
     for t in tasks_b:
-        assert t["agent_name"] == "user->agent-b"
+        assert t["agent_name"] == "agent-b"
 
     server_a.should_exit = True
     server_b.should_exit = True
@@ -184,8 +186,8 @@ async def test_list_tasks_filter_by_state(e2e_host, fake_agent):
     assert resp_responded.status_code == 200
     assert resp_error.status_code == 200
 
-    tasks_responded = resp_responded.json()
-    tasks_error = resp_error.json()
+    tasks_responded = resp_responded.json()["items"]
+    tasks_error = resp_error.json()["items"]
 
     assert len(tasks_responded) >= 1
     assert len(tasks_error) == 0
@@ -200,7 +202,7 @@ async def test_task_trace(e2e_host, fake_agent):
     result = await e2e_host.message_bus.send("user", "agent-a", "trace me")
 
     # Get the task from DB to find its ID.
-    tasks = await e2e_host.task_repo.list()
+    tasks, _ = await e2e_host.task_repo.list()
     assert len(tasks) >= 1
     task = tasks[0]
 

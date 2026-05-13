@@ -56,6 +56,8 @@ async def _delayed_register(host_url: str, instance) -> None:
         agent_type=instance.type,
         port=instance.port,
         skills=instance.skills,
+        url=instance.url or "",
+        secret=instance.secret,
     )
 
 
@@ -66,7 +68,7 @@ def create_app(config_path: str | None = None, host_url: str | None = None) -> S
         raise ValueError("config_path required: pass as argument or set A2A_CONFIG_PATH env var")
     instance = load_instance_config(config_path)
     if host_url is None:
-        host_url = os.environ.get("A2A_HOST_URL")
+        host_url = instance.host_url or os.environ.get("A2A_HOST_URL")
 
     agent_card = build_agent_card(instance)
     executor = BridgeAgentExecutor(instance.name, instance, host_url=host_url)

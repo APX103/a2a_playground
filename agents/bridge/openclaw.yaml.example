@@ -1,0 +1,25 @@
+name: openclaw
+port: 10003
+type: bridge
+skills:
+- id: frontend
+  name: Frontend / HTML
+  description: Generates beautiful HTML and excels at front-end work. Co-located with
+    the host for low-latency UI tasks.
+  tags:
+  - html
+  - frontend
+  - ui
+  - css
+  examples:
+  - Generate a dashboard page with charts
+  - Write a responsive login form in HTML
+  - Make this table look modern and clean
+llm:
+  api_base: http://127.0.0.1:18789/v1
+  api_key: YOUR_API_KEY_HERE
+openclaw:
+  url: http://127.0.0.1:18789/v1
+  agent_id: main
+host_url: http://10.1.52.70:7860
+secret: YOUR_SECRET_HERE

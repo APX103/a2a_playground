@@ -2,12 +2,15 @@
 set -e
 cd "$(dirname "$0")"
 
-HOST_PORT=$(python3 -c "
+HOST_CFG=$(python3 -c "
 import yaml
 with open('config.yaml') as f:
-    print(yaml.safe_load(f).get('host', {}).get('port', 7860))
-" 2>/dev/null || echo "7860")
-API_URL="http://127.0.0.1:${HOST_PORT}"
+    c = yaml.safe_load(f).get('host', {})
+    print(c.get('host', '127.0.0.1'), c.get('port', 7860))
+" 2>/dev/null || echo "127.0.0.1 7860")
+HOST_HOST=$(echo "$HOST_CFG" | awk '{print $1}')
+HOST_PORT=$(echo "$HOST_CFG" | awk '{print $2}')
+API_URL="http://${HOST_HOST}:${HOST_PORT}"
 
 echo "=== A2A Playground (dev mode) ==="
 echo "API & UI   ${API_URL}"
@@ -35,7 +38,7 @@ for cfg_path in sorted(Path('agents').glob('*/*.yaml')):
     A2A_CONFIG_PATH="$cfg_path" A2A_HOST_URL="$API_URL" \
         uv run uvicorn "agents.${agent_type}.__main__:create_app" \
         --factory --reload --reload-dir "agents/${agent_type}" --reload-dir host \
-        --host 127.0.0.1 --port "$port" &
+        --host "$HOST_HOST" --port "$port" &
 done
 
 sleep 2
@@ -43,12 +46,12 @@ sleep 2
 # Start host API (reload) — serves both API and UI
 uv run uvicorn "host.__main__:_create_api_app" \
     --factory --reload --reload-dir host \
-    --host 127.0.0.1 --port "${HOST_PORT}" &
+    --host "$HOST_HOST" --port "${HOST_PORT}" &
 
 # Start host MCP (reload)
 uv run uvicorn "host.__main__:_create_mcp_app" \
     --factory --reload --reload-dir host \
-    --host 127.0.0.1 --port "$((HOST_PORT + 1))" &
+    --host "$HOST_HOST" --port "$((HOST_PORT + 1))" &
 
 echo "All services started. Watching for file changes..."
 wait

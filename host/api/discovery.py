@@ -7,7 +7,7 @@ from starlette.responses import JSONResponse
 
 from host.core.registry import Registry
 from host.core.tracing import Tracer
-from host.data.repository import TaskRepo
+from host.data.repository import MessageRepo, TaskRepo
 
 
 CAPABILITIES = {
@@ -98,7 +98,24 @@ CAPABILITIES = {
 }
 
 
-def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tracer):
+def _get_admin_token(request: Request) -> str:
+    return request.headers.get("X-Admin-Token", "")
+
+
+def _admin_required(config_token: str):
+    def wrapper(request: Request):
+        if not config_token:
+            return JSONResponse({"error": "admin not configured"}, status_code=403)
+        token = _get_admin_token(request)
+        if token != config_token:
+            return JSONResponse({"error": "invalid admin token"}, status_code=401)
+        return None
+    return wrapper
+
+
+def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tracer, message_repo: MessageRepo | None = None, admin_token: str = "", page_size: int = 20, agent_stale_seconds: int = 300):
+    _check_admin = _admin_required(admin_token)
+
     async def list_agents(request: Request):
         agents = await registry.list_agents()
         result = []
@@ -132,6 +149,7 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
             "version": conn.card.version if conn else "",
             "skills": _json_load(record.skills_json) if record.skills_json else [],
             "error_message": record.error_message,
+            "agent_card_json": record.agent_card_json or "{}",
         }
         return JSONResponse(info)
 
@@ -141,19 +159,29 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
     async def list_tasks(request: Request):
         agent_name = request.query_params.get("agent_name")
         state = request.query_params.get("state")
-        tasks = await task_repo.list(agent_name=agent_name, state=state)
-        return JSONResponse([
-            {
-                "local_task_id": t.local_task_id,
-                "display_id": (t.server_task_id or t.local_task_id)[:12],
-                "agent_name": t.agent_name,
-                "state": t.state,
-                "context_id": t.context_id,
-                "created_at": t.created_at,
-                "updated_at": t.updated_at,
-            }
-            for t in tasks
-        ])
+        search = request.query_params.get("search")
+        page = int(request.query_params.get("page", 1))
+        size = int(request.query_params.get("size", page_size))
+        if size > 100:
+            size = 100
+        tasks, total = await task_repo.list(agent_name=agent_name, state=state, search=search, page=page, size=size)
+        return JSONResponse({
+            "items": [
+                {
+                    "local_task_id": t.local_task_id,
+                    "display_id": (t.server_task_id or t.local_task_id)[:12],
+                    "agent_name": t.agent_name,
+                    "state": t.state,
+                    "context_id": t.context_id,
+                    "created_at": t.created_at,
+                    "updated_at": t.updated_at,
+                }
+                for t in tasks
+            ],
+            "total": total,
+            "page": page,
+            "size": size,
+        })
 
     async def get_task_trace(request: Request):
         task_id = request.path_params["task_id"]
@@ -165,6 +193,88 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
         trace = await tracer.get_debug_trace_by_context(context_id)
         return JSONResponse({"context_id": context_id, "trace": trace})
 
+    async def get_context_messages(request: Request):
+        if message_repo is None:
+            return JSONResponse({"error": "message repo not available"}, status_code=500)
+        context_id = request.path_params["context_id"]
+        msgs = await message_repo.get_by_context(context_id)
+        return JSONResponse([
+            {
+                "id": m.id,
+                "task_id": m.task_id,
+                "role": m.role,
+                "content": m.content,
+                "timestamp": m.timestamp,
+            }
+            for m in msgs
+        ])
+
+    async def list_contexts(request: Request):
+        agent_name = request.query_params.get("agent_name")
+        db = task_repo._db.db
+        params: list = []
+        where = "WHERE context_id IS NOT NULL"
+        if agent_name:
+            where += " AND agent_name = ?"
+            params.append(agent_name)
+        cursor = await db.execute(
+            f"""SELECT context_id, agent_name, COUNT(*) as task_count,
+                MAX(updated_at) as latest_at, MAX(state) as latest_state
+                FROM tasks {where}
+                GROUP BY context_id, agent_name
+                ORDER BY latest_at DESC""",
+            params,
+        )
+        rows = await cursor.fetchall()
+        await cursor.close()
+        result = []
+        for r in rows:
+            ctx_id = r["context_id"]
+            if not ctx_id:
+                continue
+            agent_name = r["agent_name"]
+            if "->" in agent_name:
+                agent_name = agent_name.split("->", 1)[1]
+            result.append({
+                "context_id": ctx_id,
+                "agent_name": agent_name,
+                "task_count": r["task_count"],
+                "latest_at": r["latest_at"],
+                "latest_state": r["latest_state"],
+            })
+        return JSONResponse(result)
+
+    async def update_agent_card(request: Request):
+        auth_error = _check_admin(request)
+        if auth_error:
+            return auth_error
+        name = request.path_params["name"]
+        body = await request.json()
+        record = await registry.get_agent(name)
+        if record is None:
+            return JSONResponse({"error": f"Agent '{name}' not found"}, status_code=404)
+        from host.data.repository import AgentRepo
+        agent_repo = registry._repo
+        card_json = body.get("agent_card_json", "{}")
+        record.agent_card_json = card_json
+        await agent_repo.upsert(record)
+        conn = registry.get_client(name)
+        if conn:
+            # Update in-memory card description if parsed
+            try:
+                import json
+                card_data = json.loads(card_json)
+                if hasattr(conn.card, "description"):
+                    conn.card.description = card_data.get("description", conn.card.description)
+                if hasattr(conn.card, "version"):
+                    conn.card.version = card_data.get("version", conn.card.version)
+                if hasattr(conn.card, "skills") and "skills" in card_data:
+                    # Skills are complex objects; skip in-memory update for now
+                    pass
+            except Exception:
+                pass
+        return JSONResponse({"ok": True})
+
     async def register_agent(request: Request):
         """Agent self-registration endpoint."""
         body = await request.json()
@@ -173,6 +283,7 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
         port = body.get("port")
         url = body.get("url", "").strip()
         skills = body.get("skills", [])
+        secret = body.get("secret", "").strip()
 
         if not name:
             return JSONResponse({"error": "name required"}, status_code=400)
@@ -182,9 +293,18 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
             return JSONResponse({"error": "port required"}, status_code=400)
 
         # derive URL from caller if not provided
+        # Respect X-Forwarded-For so agents behind a reverse proxy get the correct IP.
         if not url:
-            client_host = request.client.host if request.client else "127.0.0.1"
+            forwarded = request.headers.get("x-forwarded-for", "")
+            if forwarded:
+                client_host = forwarded.split(",")[0].strip()
+            else:
+                client_host = request.client.host if request.client else "127.0.0.1"
             url = f"http://{client_host}:{port}"
+
+        # Check idempotency before calling register_agent so we can report re_registered
+        existing = await registry.get_agent(name)
+        is_re_registration = existing is not None and secret and existing.secret == secret
 
         try:
             conn = await registry.register_agent(
@@ -193,6 +313,8 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
                 url=url,
                 port=int(port),
                 skills=skills,
+                secret=secret,
+                stale_seconds=agent_stale_seconds,
             )
         except ValueError as e:
             if "already registered" in str(e):
@@ -206,6 +328,7 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
             "name": conn.name,
             "url": url,
             "status": "connected",
+            "re_registered": is_re_registration,
         })
 
     async def add_agent(request: Request):
@@ -262,10 +385,13 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
         ("/api/agents", add_agent, ["POST"]),
         ("/api/agents/{name}", get_agent, ["GET"]),
         ("/api/agents/{name}", remove_agent, ["DELETE"]),
+        ("/api/agents/{name}/card", update_agent_card, ["PUT"]),
         ("/api/capabilities", get_capabilities, ["GET"]),
         ("/api/tasks", list_tasks, ["GET"]),
         ("/api/tasks/{task_id}/trace", get_task_trace, ["GET"]),
         ("/api/traces/{context_id}", get_context_trace, ["GET"]),
+        ("/api/contexts", list_contexts, ["GET"]),
+        ("/api/contexts/{context_id}/messages", get_context_messages, ["GET"]),
     ]
 
 

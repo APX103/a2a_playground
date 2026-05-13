@@ -73,13 +73,38 @@ class Registry:
         url: str,
         port: int,
         skills: list[dict],
+        secret: str = "",
+        stale_seconds: int = 300,
     ) -> AgentConnection:
-        """Full self-registration: validate -> discover -> ping -> persist -> connect."""
+        """Full self-registration: validate -> discover -> ping -> persist -> connect.
 
-        # 1. uniqueness check
+        If *secret* is provided and matches the existing record, the registration is
+        treated as an idempotent re-registration (e.g. agent restart).
+
+        If the agent has no *secret* and the existing record is stale (not updated
+        within *stale_seconds*), the old record is overwritten silently.
+        """
+
+        # 1. uniqueness / idempotency check
         existing = await self._repo.get(name)
         if existing is not None:
-            raise ValueError(f"Agent '{name}' already registered")
+            if secret and existing.secret == secret:
+                # Idempotent re-registration: same agent restarting.
+                # Re-validate it just like a fresh registration.
+                pass
+            elif not secret and stale_seconds > 0 and existing.connected_at:
+                # Legacy agent without secret: allow overwrite if stale.
+                try:
+                    last = datetime.fromisoformat(existing.connected_at)
+                    age = (datetime.now(timezone.utc) - last).total_seconds()
+                except Exception:
+                    age = float("inf")
+                if age >= stale_seconds:
+                    pass  # overwrite stale record
+                else:
+                    raise ValueError(f"Agent '{name}' already registered")
+            else:
+                raise ValueError(f"Agent '{name}' already registered")
 
         # 2. discovery: fetch agent card
         http_client = httpx.AsyncClient(timeout=10.0)
@@ -124,9 +149,11 @@ class Registry:
             status="connected",
             connected_at=datetime.now(timezone.utc).isoformat(),
             agent_card_json=self._card_to_json(card),
+            secret=secret,
         ))
 
-        print(f"Registered agent {name} at {url}")
+        action = "Re-registered" if existing is not None else "Registered"
+        print(f"{action} agent {name} at {url}")
         return conn
 
     async def restore_connections(self) -> None:

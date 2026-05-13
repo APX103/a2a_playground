@@ -38,8 +38,12 @@ class InstanceConfig:
         self.type: str = data.get("type", "helloworld")
         # Explicit URL overrides the default http://127.0.0.1:{port}
         self.url: str | None = data.get("url")
+        # Host platform endpoint this agent should register with
+        self.host_url: str | None = data.get("host_url")
         self.peers: list[str] = data.get("peers", [])
         self.skills: list[dict] = data.get("skills", [])
+        # Optional registration secret for idempotent re-registration
+        self.secret: str = data.get("secret", "")
         raw_instance_llm = data.get("llm", {})
         instance_llm = {**(global_llm or {}), **raw_instance_llm}
         self.llm = LLMConfig(instance_llm)
@@ -51,8 +55,12 @@ class InstanceConfig:
 
 class HostConfig:
     def __init__(self, data: dict[str, Any]) -> None:
+        self.host: str = data.get("host", "127.0.0.1")
         self.port: int = data.get("port", 7860)
         self.database_path: str = data.get("database_path", "./data/a2a.db")
+        self.admin_token: str = data.get("admin_token", "")
+        self.page_size: int = data.get("page_size", 20)
+        self.agent_stale_seconds: int = data.get("agent_stale_seconds", 300)
 
 
 class AppConfig:

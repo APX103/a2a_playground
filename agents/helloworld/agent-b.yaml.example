@@ -1,0 +1,19 @@
+name: agent-b
+port: 10002
+type: helloworld
+skills:
+- id: chat
+  name: Chat
+  description: Chat with the LLM-powered agent
+  tags:
+  - chat
+  - llm
+  examples:
+  - Hello
+  - What is 2+2?
+llm:
+  model: mimo-v2.5-pro
+  api_base: https://token-plan-cn.xiaomimimo.com/v1
+  api_key: YOUR_API_KEY_HERE
+host_url: http://10.1.52.70:7860
+secret: YOUR_SECRET_HERE
