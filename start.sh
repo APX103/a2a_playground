@@ -13,17 +13,16 @@ API_URL="http://127.0.0.1:${HOST_PORT}"
 echo "Starting A2A Playground..."
 echo "Host API at ${API_URL}"
 
-# Start agents in background (dispatch by type)
+# Start agents in background (scan agent instance YAMLs)
 for entry in $(uv run python -c "
-from host.config import load_config
+import yaml
 from pathlib import Path
-c = load_config(Path('.').resolve() / 'config.yaml')
-for i in c.instances:
-    print(f'{i.name}:{i.type}')
+for cfg_path in sorted(Path('agents').glob('*/*.yaml')):
+    data = yaml.safe_load(cfg_path.read_text())
+    print(f'{data[\"name\"]}:{data[\"type\"]}:{cfg_path}')
 "); do
-    instance="${entry%%:*}"
-    agent_type="${entry##*:}"
-    uv run python "agents/${agent_type}/__main__.py" --instance "$instance" --host-url "$API_URL" &
+    IFS=':' read -r instance agent_type cfg_path <<< "$entry"
+    uv run python "agents/${agent_type}/__main__.py" --config "$cfg_path" --host-url "$API_URL" &
 done
 
 # Wait for agents to be ready

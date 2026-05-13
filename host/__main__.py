@@ -39,7 +39,8 @@ async def _init(config):
     registry = Registry(agent_repo)
     message_bus = MessageBus(registry, tracer, message_repo, task_repo)
 
-    await registry.register_from_config(config)
+    # Restore previously-registered agents from DB instead of scanning config
+    await registry.restore_connections()
 
     return db, registry, message_bus, task_repo, message_repo, tracer
 

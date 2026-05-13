@@ -1,0 +1,22 @@
+name: "agent-a"
+port: 10001
+type: "helloworld"
+skills:
+  - id: "chat"
+    name: "Chat"
+    description: "Chat with the LLM-powered agent"
+    tags: ["chat", "llm"]
+    examples: ["Hello", "What is 2+2?"]
+  - id: "relay_to_agent"
+    name: "Relay to Agent"
+    description: "Forward a message to another agent on the A2A platform via Host relay"
+    tags: ["a2a", "relay", "multi-agent"]
+    examples:
+      - "Ask agent-b what time it is"
+      - "让 agent-a 讲个笑话"
+      - "Send 'hello' to agent-b"
+
+llm:
+  model: "mimo-v2.5-pro"
+  api_base: "https://token-plan-cn.xiaomimimo.com/v1"
+  api_key: YOUR_API_KEY_HERE

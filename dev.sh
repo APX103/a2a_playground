@@ -22,20 +22,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Start agents (each in its own uvicorn --reload process)
+# Start agents (scan agent instance YAMLs)
 for entry in $(uv run python -c "
-from host.config import load_config
+import yaml
 from pathlib import Path
-c = load_config(Path('.').resolve() / 'config.yaml')
-for i in c.instances:
-    print(f'{i.name}:{i.type}:{i.port}')
+for cfg_path in sorted(Path('agents').glob('*/*.yaml')):
+    data = yaml.safe_load(cfg_path.read_text())
+    print(f'{data[\"name\"]}:{data[\"type\"]}:{data[\"port\"]}:{cfg_path}')
 "); do
-    instance="${entry%%:*}"
-    rest="${entry#*:}"
-    agent_type="${rest%%:*}"
-    port="${rest##*:}"
+    IFS=':' read -r instance agent_type port cfg_path <<< "$entry"
     echo "Starting agent: ${instance} (${agent_type}) on port ${port}"
-    A2A_INSTANCE_NAME="$instance" A2A_HOST_URL="$API_URL" \
+    A2A_CONFIG_PATH="$cfg_path" A2A_HOST_URL="$API_URL" \
         uv run uvicorn "agents.${agent_type}.__main__:create_app" \
         --factory --reload --reload-dir "agents/${agent_type}" --reload-dir host \
         --host 127.0.0.1 --port "$port" &

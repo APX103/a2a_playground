@@ -32,7 +32,7 @@ class ClaudeCodeConfig:
 
 
 class InstanceConfig:
-    def __init__(self, data: dict[str, Any], global_llm: dict[str, Any]) -> None:
+    def __init__(self, data: dict[str, Any], global_llm: dict[str, Any] | None = None) -> None:
         self.name: str = data["name"]
         self.port: int = data["port"]
         self.type: str = data.get("type", "helloworld")
@@ -41,7 +41,7 @@ class InstanceConfig:
         self.peers: list[str] = data.get("peers", [])
         self.skills: list[dict] = data.get("skills", [])
         raw_instance_llm = data.get("llm", {})
-        instance_llm = {**global_llm, **raw_instance_llm}
+        instance_llm = {**(global_llm or {}), **raw_instance_llm}
         self.llm = LLMConfig(instance_llm)
         # Preserve raw instance llm so callers can tell which fields were explicitly set
         self.raw_llm: dict[str, Any] = raw_instance_llm
@@ -61,7 +61,6 @@ class AppConfig:
             raw = yaml.safe_load(f) or {}
         global_llm = raw.get("llm", {})
         self.llm = LLMConfig(global_llm)
-        self.instances = [InstanceConfig(i, global_llm) for i in raw.get("instances", [])]
         self.host = HostConfig(raw.get("host", {}))
 
 
@@ -78,3 +77,10 @@ def get_config() -> AppConfig:
     if _config is None:
         return load_config()
     return _config
+
+
+def load_instance_config(path: str | Path) -> InstanceConfig:
+    """Load a single agent instance config from its own YAML file."""
+    with open(path) as f:
+        raw = yaml.safe_load(f) or {}
+    return InstanceConfig(raw)

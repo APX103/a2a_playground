@@ -19,6 +19,7 @@ CAPABILITIES = {
             "list_agents": "GET /api/agents",
             "get_agent": "GET /api/agents/{name}",
             "get_capabilities": "GET /api/capabilities",
+            "register_agent": "POST /api/agents/register",
         },
         "messaging": {
             "send_message": "POST /agent/{name}",
@@ -164,11 +165,86 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
         trace = await tracer.get_debug_trace_by_context(context_id)
         return JSONResponse({"context_id": context_id, "trace": trace})
 
-    async def add_agent(request: Request):
+    async def register_agent(request: Request):
+        """Agent self-registration endpoint."""
         body = await request.json()
-        url = body.get("url", "")
+        name = body.get("name", "").strip()
+        agent_type = body.get("type", "").strip()
+        port = body.get("port")
+        url = body.get("url", "").strip()
+        skills = body.get("skills", [])
+
+        if not name:
+            return JSONResponse({"error": "name required"}, status_code=400)
+        if not agent_type:
+            return JSONResponse({"error": "type required"}, status_code=400)
+        if port is None:
+            return JSONResponse({"error": "port required"}, status_code=400)
+
+        # derive URL from caller if not provided
+        if not url:
+            client_host = request.client.host if request.client else "127.0.0.1"
+            url = f"http://{client_host}:{port}"
+
+        try:
+            conn = await registry.register_agent(
+                name=name,
+                agent_type=agent_type,
+                url=url,
+                port=int(port),
+                skills=skills,
+            )
+        except ValueError as e:
+            if "already registered" in str(e):
+                return JSONResponse({"error": str(e)}, status_code=409)
+            return JSONResponse({"error": str(e)}, status_code=400)
+        except Exception as e:
+            return JSONResponse({"error": str(e)}, status_code=500)
+
+        return JSONResponse({
+            "ok": True,
+            "name": conn.name,
+            "url": url,
+            "status": "connected",
+        })
+
+    async def add_agent(request: Request):
+        """Legacy manual-add endpoint (kept for backward compat).
+        Now proxies to register_agent if possible, otherwise falls back to connect_agent_by_url.
+        """
+        body = await request.json()
+        url = body.get("url", "").strip()
         if not url:
             return JSONResponse({"error": "url required"}, status_code=400)
+
+        # If the caller also passed name/type/port/skills, try full registration first
+        name = body.get("name", "").strip()
+        agent_type = body.get("type", "").strip() or body.get("agent_type", "").strip()
+        port = body.get("port")
+        skills = body.get("skills", [])
+
+        if name and agent_type and port is not None:
+            try:
+                conn = await registry.register_agent(
+                    name=name,
+                    agent_type=agent_type,
+                    url=url,
+                    port=int(port),
+                    skills=skills,
+                )
+                return JSONResponse({
+                    "ok": True,
+                    "name": conn.name,
+                    "url": url,
+                    "status": "connected",
+                })
+            except ValueError as e:
+                if "already registered" in str(e):
+                    return JSONResponse({"error": str(e)}, status_code=409)
+                # fall through to legacy connect_agent_by_url
+            except Exception:
+                pass  # fall through
+
         try:
             await registry.connect_agent_by_url(url)
             return JSONResponse({"ok": True})
@@ -182,6 +258,7 @@ def create_discovery_routes(registry: Registry, task_repo: TaskRepo, tracer: Tra
 
     return [
         ("/api/agents", list_agents, ["GET"]),
+        ("/api/agents/register", register_agent, ["POST"]),
         ("/api/agents", add_agent, ["POST"]),
         ("/api/agents/{name}", get_agent, ["GET"]),
         ("/api/agents/{name}", remove_agent, ["DELETE"]),

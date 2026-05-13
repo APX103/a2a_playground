@@ -256,9 +256,28 @@ class FakeAgent:
 
     # -- Starlette app factory -------------------------------------------
 
+    async def _handle_get_card(self, request: Request) -> Response:
+        from a2a.server.request_handlers.response_helpers import agent_card_to_dict
+        from a2a.types import AgentCapabilities, AgentCard, AgentInterface, AgentSkill
+        base_url = str(request.base_url).rstrip("/")
+        card = AgentCard(
+            name=self.name,
+            description=f"Fake agent ({self.name})",
+            version="0.1.0",
+            default_input_modes=["text/plain"],
+            default_output_modes=["text/plain"],
+            capabilities=AgentCapabilities(streaming=True, extended_agent_card=False),
+            supported_interfaces=[AgentInterface(protocol_binding="JSONRPC", url=base_url, protocol_version="1.0")],
+            skills=[AgentSkill(id="echo", name="Echo", description="Echo mode")],
+        )
+        return Response(json.dumps(agent_card_to_dict(card)), media_type="application/json", status_code=200)
+
     @property
     def app(self) -> Starlette:
-        return Starlette(routes=[Route("/", self._handle_post, methods=["POST"])])
+        return Starlette(routes=[
+            Route("/.well-known/agent-card.json", self._handle_get_card, methods=["GET"]),
+            Route("/", self._handle_post, methods=["POST"]),
+        ])
 
     # -- helpers ---------------------------------------------------------
 

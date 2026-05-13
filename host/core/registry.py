@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 
 import httpx
 from a2a.client import A2ACardResolver, ClientConfig, ClientFactory
+from a2a.helpers import new_text_message
+from a2a.types import Role, SendMessageRequest
 
 from host.config import AppConfig, InstanceConfig
 from host.data.models import AgentRecord
@@ -60,8 +62,105 @@ class Registry:
         self._repo = agent_repo
         self._connections: dict[str, AgentConnection] = {}
 
+    # ------------------------------------------------------------------
+    #  New self-registration flow
+    # ------------------------------------------------------------------
+
+    async def register_agent(
+        self,
+        name: str,
+        agent_type: str,
+        url: str,
+        port: int,
+        skills: list[dict],
+    ) -> AgentConnection:
+        """Full self-registration: validate -> discover -> ping -> persist -> connect."""
+
+        # 1. uniqueness check
+        existing = await self._repo.get(name)
+        if existing is not None:
+            raise ValueError(f"Agent '{name}' already registered")
+
+        # 2. discovery: fetch agent card
+        http_client = httpx.AsyncClient(timeout=10.0)
+        try:
+            resolver = A2ACardResolver(http_client, url)
+            card = await resolver.get_agent_card()
+        except Exception as e:
+            raise ValueError(f"Cannot fetch agent card: {e}")
+        finally:
+            await http_client.aclose()
+
+        # 3. message validation: send a light-weight A2A ping
+        conn = AgentConnection(card, url)
+        client = conn.create_client()
+        try:
+            request = SendMessageRequest(message=new_text_message("__A2A_REGISTER_PING__", role=Role.ROLE_USER))
+            async with asyncio.timeout(10):
+                async for _resp in client.send_message(request):
+                    # first valid event means the channel works
+                    break
+        except asyncio.TimeoutError:
+            raise ValueError("Agent unreachable: timeout waiting for A2A response")
+        except Exception as e:
+            raise ValueError(f"Agent unreachable: {e}")
+        finally:
+            try:
+                await client.close()
+            except Exception:
+                pass
+
+        # 4. refresh in-memory connections (remove stale same-name entry if any)
+        self._connections.pop(name, None)
+        self._connections[name] = conn
+
+        # 5. persist to DB
+        await self._repo.upsert(AgentRecord(
+            name=name,
+            type=agent_type,
+            url=url,
+            port=port,
+            skills_json=json.dumps(skills),
+            status="connected",
+            connected_at=datetime.now(timezone.utc).isoformat(),
+            agent_card_json=self._card_to_json(card),
+        ))
+
+        print(f"Registered agent {name} at {url}")
+        return conn
+
+    async def restore_connections(self) -> None:
+        """On host startup, reconnect agents that were previously connected in DB."""
+        records = await self._repo.list(status="connected")
+        for r in records:
+            url = r.url
+            for attempt in range(self.MAX_RETRIES):
+                try:
+                    http_client = httpx.AsyncClient(timeout=10.0)
+                    try:
+                        resolver = A2ACardResolver(http_client, url)
+                        card = await resolver.get_agent_card()
+                        self._connections[r.name] = AgentConnection(card, url)
+                        print(f"Restored connection to {r.name} at {url}")
+                        break
+                    finally:
+                        await http_client.aclose()
+                except Exception as e:
+                    if attempt < self.MAX_RETRIES - 1:
+                        delay = self.RETRY_DELAYS[attempt]
+                        print(f"  Retry {attempt + 1}/{self.MAX_RETRIES} for {r.name}: {e} (next in {delay}s)")
+                        await asyncio.sleep(delay)
+                    else:
+                        print(f"  Failed to restore {r.name} after {self.MAX_RETRIES} attempts: {e}")
+                        await self._repo.update_status(r.name, "disconnected", error=str(e))
+
+    # ------------------------------------------------------------------
+    #  Legacy / internal helpers
+    # ------------------------------------------------------------------
+
     async def register_from_config(self, config: AppConfig) -> None:
-        for instance in config.instances:
+        """Deprecated: Host no longer scans config.yaml for instances."""
+        for instance in getattr(config, "instances", []):
             url = instance.url or f"http://127.0.0.1:{instance.port}"
             for attempt in range(self.MAX_RETRIES):
                 try:
